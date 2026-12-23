@@ -3,7 +3,7 @@
     "product_id": "polo_bamboo_001",
     "domain": "fashion",
     "name": "Áo Polo Bamboo Co Giãn",
-    "keywords": ["áo", "polo", "bamboo", "size", "sz", "mặc", "vải"],
+    "keywords": ["polo", "bamboo", "sợi tre"],
     "original_price_vnd": 260000,
     "sale_price_vnd": 149000,
     "discount_percent": 43,
@@ -23,7 +23,118 @@
     "valid_until": "2027-06-30",
     "is_sample_data": true,
     "faq": {
-      "xù lông": "Vải Bamboo dệt mịn, hạn chế xù lông khi giặt đúng hướng dẫn."
+      "xù lông": "Vải Bamboo dệt mịn, hạn chế xù lông khi giặt đúng hướng dẫn.",
+      "đổi trả": "Shop hỗ trợ đổi size miễn phí trong vòng 7 ngày nếu còn nguyên tem mác."
     }
+  },
+  {
+    "product_id": "thun_cotton_002",
+    "domain": "fashion",
+    "name": "Áo Thun Cotton Compact 4 Chiều",
+    "keywords": ["áo thun", "thun cotton", "cotton compact", "cổ tròn"],
+    "original_price_vnd": 190000,
+    "sale_price_vnd": 119000,
+    "discount_percent": 37,
+    "unit": "chiếc",
+    "packaging": "Túi zip khóa kéo",
+    "origin": "TP. Hồ Chí Minh, Việt Nam (dữ liệu mẫu)",
+    "certifications": [],
+    "material": "100% Cotton Compact co giãn 4 chiều, thấm hút mồ hôi",
+    "storage_guide": "Lộn trái khi giặt máy, không dùng thuốc tẩy mạnh",
+    "policy": "Miễn phí vận chuyển từ 2 chiếc, đổi size trong 7 ngày",
+    "size_rules": [
+      { "size": "S", "min_weight_kg": 42, "max_weight_kg": 49, "min_height_cm": 148, "max_height_cm": 162 },
+      { "size": "M", "min_weight_kg": 50, "max_weight_kg": 58, "min_height_cm": 155, "max_height_cm": 168 },
+      { "size": "L", "min_weight_kg": 59, "max_weight_kg": 67, "min_height_cm": 162, "max_height_cm": 175 },
+      { "size": "XL", "min_weight_kg": 68, "max_weight_kg": 76, "min_height_cm": 168, "max_height_cm": 183 }
+    ],
+    "updated_at": "2026-12-05",
+    "valid_until": "2027-06-30",
+    "is_sample_data": true,
+    "faq": {
+      "co rút": "Vải đã xử lý chống co rút trước khi may, giữ phom ổn định sau khi giặt.",
+      "đổi trả": "Hỗ trợ đổi size trong 7 ngày kể từ khi nhận hàng."
+    }
+  },
+  {
+    "product_id": "somi_linen_003",
+    "domain": "fashion",
+    "name": "Áo Sơ Mi Linen Dài Tay",
+    "keywords": ["sơ mi", "áo sơ mi", "linen", "dài tay"],
+    "original_price_vnd": 350000,
+    "sale_price_vnd": 229000,
+    "discount_percent": 35,
+    "unit": "chiếc",
+    "packaging": "Hộp giấy phẳng chống nhăn",
+    "origin": "Việt Nam (dữ liệu mẫu)",
+    "certifications": [],
+    "material": "Linen pha sợi tự nhiên mềm nhẹ, thoáng khí",
+    "storage_guide": "Giặt nhẹ ở nhiệt độ thường, ủi hơi nước nhiệt độ vừa",
+    "policy": "Miễn phí vận chuyển toàn quốc, hỗ trợ đổi size trong 7 ngày",
+    "size_rules": [
+      { "size": "M", "min_weight_kg": 50, "max_weight_kg": 59, "min_height_cm": 158, "max_height_cm": 170 },
+      { "size": "L", "min_weight_kg": 60, "max_weight_kg": 69, "min_height_cm": 164, "max_height_cm": 176 },
+      { "size": "XL", "min_weight_kg": 70, "max_weight_kg": 78, "min_height_cm": 168, "max_height_cm": 182 },
+      { "size": "2XL", "min_weight_kg": 79, "max_weight_kg": 86, "min_height_cm": 170, "max_height_cm": 188 }
+    ],
+    "updated_at": "2026-12-05",
+    "valid_until": "2027-06-30",
+    "is_sample_data": true,
+    "faq": {
+      "nhăn": "Chất Linen pha giảm nhăn đáng kể so với Linen thô, chỉ cần giũ phẳng khi phơi."
+    }
+  },
+  {
+    "product_id": "quan_kaki_004",
+    "domain": "fashion",
+    "name": "Quần Kaki Ống Đứng Co Giãn",
+    "keywords": ["quần kaki", "kaki", "ống đứng", "quần dài"],
+    "original_price_vnd": 420000,
+    "sale_price_vnd": 259000,
+    "discount_percent": 38,
+    "unit": "chiếc",
+    "packaging": "Túi zip chống ẩm",
+    "origin": "Việt Nam (dữ liệu mẫu)",
+    "certifications": [],
+    "material": "Kaki Cotton pha Spandex 3% đứng phom, dễ vận động",
+    "storage_guide": "Giặt riêng sản phẩm tối màu ở nước đầu tiên",
+    "policy": "Freeship đơn lẻ trong khung livestream, đổi size 7 ngày",
+    "size_rules": [
+      { "size": "M", "min_weight_kg": 52, "max_weight_kg": 60, "min_height_cm": 160, "max_height_cm": 172 },
+      { "size": "L", "min_weight_kg": 61, "max_weight_kg": 69, "min_height_cm": 165, "max_height_cm": 177 },
+      { "size": "XL", "min_weight_kg": 70, "max_weight_kg": 77, "min_height_cm": 168, "max_height_cm": 183 },
+      { "size": "2XL", "min_weight_kg": 78, "max_weight_kg": 85, "min_height_cm": 170, "max_height_cm": 188 }
+    ],
+    "updated_at": "2026-12-08",
+    "valid_until": "2027-06-30",
+    "is_sample_data": true,
+    "faq": {
+      "phai màu": "Vải đã xử lý cầm màu; nên lộn trái phơi mát để bền màu lâu dài."
+    }
+  },
+  {
+    "product_id": "khoac_gio_expired_005",
+    "domain": "fashion",
+    "name": "Áo Khoác Gió Trượt Nước 2 Lớp (mẫu hết hạn khuyến mãi)",
+    "keywords": ["áo khoác", "khoác gió", "trượt nước"],
+    "original_price_vnd": 320000,
+    "sale_price_vnd": 199000,
+    "discount_percent": 38,
+    "unit": "chiếc",
+    "packaging": "Túi zip lớn",
+    "origin": "Việt Nam (dữ liệu mẫu)",
+    "certifications": [],
+    "material": "Polyester trượt nước nhẹ, lót lưới thoáng khí",
+    "storage_guide": "Giặt tay nhẹ, không ủi nhiệt cao trực tiếp",
+    "policy": "Hồ sơ mẫu cố ý đặt valid_until quá hạn để kiểm thử từ chối báo giá cũ",
+    "size_rules": [
+      { "size": "M", "min_weight_kg": 48, "max_weight_kg": 58, "min_height_cm": 155, "max_height_cm": 168 },
+      { "size": "L", "min_weight_kg": 59, "max_weight_kg": 68, "min_height_cm": 162, "max_height_cm": 175 },
+      { "size": "XL", "min_weight_kg": 69, "max_weight_kg": 78, "min_height_cm": 168, "max_height_cm": 184 }
+    ],
+    "updated_at": "2026-07-15",
+    "valid_until": "2026-09-30",
+    "is_sample_data": true,
+    "faq": {}
   }
 ]

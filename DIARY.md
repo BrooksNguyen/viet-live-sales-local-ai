@@ -36,3 +36,21 @@ Per [GITHUB_PUSH_RULES.md](./GITHUB_PUSH_RULES.md) (**Rule 6**), `.githooks/pre-
 - **Verification Executed:**
   - `PYTHONPATH=. .venv/bin/python -m unittest discover -s tests -v` → **Ran 10 tests in 0.497s, OK (0 errors, 0 failures)**.
 - **Status:** Committed and pushed to `origin/main` via `.githooks/pre-push`.
+
+---
+
+## Step 03 — Multi-Domain Knowledge Bases, 180-Sample Benchmark & 1,200-Sample QLoRA Dataset
+- **Timestamp:** `2026-12-23T14:15:00+07:00`
+- **Commit Scope:** `data(datasets)`
+- **Objective:** Expand `products_fashion.json` and `products_dongnai_ocop.json` with diverse multi-price, multi-certification, and expired/uncertified edge-case records, and build a deterministic generator producing `test_benchmark.jsonl` (180 samples) and `viet_live_sales.jsonl` (1,200 QLoRA samples) with 0% train/test leakage.
+- **Files Created / Modified:**
+  - `data/knowledge_base/products_fashion.json`: Expanded to 5 fashion records (`polo_bamboo_001`, `thun_cotton_002`, `somi_linen_003`, `quan_kaki_004`, and expired `khoac_gio_expired_005`) with distinct prices (`119k`–`259k`) and size charts (`S`–`2XL`).
+  - `data/knowledge_base/products_dongnai_ocop.json`: Expanded to 6 sample records (`dn_buoi_tan_trieu_001`, `dn_hat_dieu_002`, expired `dn_cacao_expired_003`, `dn_xoai_say_004`, `dn_mat_ong_005`, and uncertified `dn_mit_say_006`), all tagged `is_sample_data: true`.
+  - `src/domain/dataset_builder.py`: Deterministic builder for 180 benchmark cases (90 fashion + 90 OCOP, 20.0% refusal traps) and 1,200 QLoRA training dialogues (with dynamic price perturbations to prevent fixed-price memorization and 20.0% safe-refusal cases).
+  - `data/processed/test_benchmark.jsonl` (180 samples, 66 KB) & `data/processed/viet_live_sales.jsonl` (1,200 samples, 2.0 MB).
+  - `evaluation/run_ablation.py`: Defaulted `DEFAULT_BENCHMARK` to the full 180-sample `test_benchmark.jsonl` with fallback to `test_benchmark_sample.jsonl`.
+  - `tests/test_core_pipeline.py`: Added `TestDatasetIntegrityAndZeroLeakage` verifying dataset scale, refusal ratios (15–25%), `LOCKED_FACTS` prompt schema, and 0% train/test overlap.
+- **Verification Executed:**
+  - `PYTHONPATH=. .venv/bin/python -m src.domain.dataset_builder` → generated 180 benchmark + 1,200 QLoRA samples cleanly.
+  - `PYTHONPATH=. .venv/bin/python -m unittest discover -s tests -v` → **Ran 11 tests in 1.000s, OK (0.0% violation rate & 100.0% safe refusal across all 180 benchmark samples)**.
+- **Status:** Committed and pushed to `origin/main` via `.githooks/pre-push` (Rule 4 zero-leakage gate verified).

@@ -13,7 +13,7 @@ from evaluation.metrics import compute_percentile, compute_rate_percent, summari
 from evaluation.run_ablation import DEFAULT_BENCHMARK, load_benchmark, run_slm_ablation
 from src.audio_visual.lipsync_engine import LipSyncConfig
 from src.audio_visual.tts_engine import TTSConfig
-from src.domain.schemas import load_domain_config, load_products
+from src.domain.schemas import PROJECT_ROOT, load_domain_config, load_products
 from src.nlp.rag_and_verifier import SchemaDrivenFactSlotVerifier, VietnameseCommentAnalyzer
 from src.pipeline.realtime_assistant import RealtimeSalesAssistant
 from src.preprocessing.text_normalizer import VietEcomTextNormalizer
@@ -174,6 +174,39 @@ class TestEndToEndAndMetrics(unittest.TestCase):
         self.assertGreater(ablation[0]["violation_rate_pct"], ablation[1]["violation_rate_pct"])
         self.assertEqual(ablation[1]["violation_rate_pct"], 0.0)
         self.assertEqual(ablation[1]["safe_refusal_pass_pct"], 100.0)
+
+
+class TestDatasetIntegrityAndZeroLeakage(unittest.TestCase):
+    def test_benchmark_and_qlora_dataset_scale_and_zero_overlap(self) -> None:
+        bench_path = PROJECT_ROOT / "data" / "processed" / "test_benchmark.jsonl"
+        sample_path = PROJECT_ROOT / "data" / "processed" / "test_benchmark_sample.jsonl"
+        train_path = PROJECT_ROOT / "data" / "processed" / "viet_live_sales.jsonl"
+
+        self.assertTrue(bench_path.exists())
+        self.assertTrue(train_path.exists())
+
+        bench_rows = load_benchmark(bench_path)
+        sample_rows = load_benchmark(sample_path)
+        train_rows = load_benchmark(train_path)
+
+        self.assertGreaterEqual(len(bench_rows), 150)
+        self.assertLessEqual(len(bench_rows), 250)
+        self.assertGreaterEqual(len(train_rows), 1000)
+        self.assertLessEqual(len(train_rows), 1500)
+
+        bench_refusal_ratio = sum(1 for r in bench_rows if r["expect_refusal"]) / len(bench_rows)
+        train_refusal_ratio = sum(1 for r in train_rows if r["expect_refusal"]) / len(train_rows)
+        self.assertGreaterEqual(bench_refusal_ratio, 0.15)
+        self.assertLessEqual(bench_refusal_ratio, 0.25)
+        self.assertGreaterEqual(train_refusal_ratio, 0.15)
+        self.assertLessEqual(train_refusal_ratio, 0.25)
+
+        test_set = {" ".join(str(r["comment"]).lower().split()) for r in (bench_rows + sample_rows)}
+        for row in train_rows:
+            self.assertIn("LOCKED_FACTS:", row["prompt"])
+            self.assertTrue(row["response"].strip())
+            norm_comment = " ".join(str(row["comment"]).lower().split())
+            self.assertNotIn(norm_comment, test_set)
 
 
 if __name__ == "__main__":

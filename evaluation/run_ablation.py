@@ -28,7 +28,9 @@ from src.preprocessing.text_normalizer import VietEcomTextNormalizer
 
 
 RESULTS_DIR = PROJECT_ROOT / "evaluation" / "results"
-DEFAULT_BENCHMARK = PROJECT_ROOT / "data" / "processed" / "test_benchmark_sample.jsonl"
+_FULL_BENCHMARK = PROJECT_ROOT / "data" / "processed" / "test_benchmark.jsonl"
+_SAMPLE_BENCHMARK = PROJECT_ROOT / "data" / "processed" / "test_benchmark_sample.jsonl"
+DEFAULT_BENCHMARK = _FULL_BENCHMARK if _FULL_BENCHMARK.exists() else _SAMPLE_BENCHMARK
 REFERENCE_DATE = date(2026, 12, 22)
 
 

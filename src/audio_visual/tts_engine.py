@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
 
-from src.domain.schemas import TTSResult
+from src.domain.schemas import PROJECT_ROOT, TTSResult
 
 
 @dataclass(frozen=True)
@@ -32,6 +32,18 @@ class LocalVietTTSEngine:
         self.config = config or TTSConfig()
         self.config.output_dir.mkdir(parents=True, exist_ok=True)
         self._piper_voice = None
+        self._mms_bundle = None
+        self._vieneu_tts = None
+
+    def _resolve_piper_model_path(self) -> Optional[Path]:
+        if self.config.piper_model_path and self.config.piper_model_path.exists():
+            return self.config.piper_model_path
+        default_dir = PROJECT_ROOT / "weights" / "tts_onnx"
+        if default_dir.exists():
+            candidates = sorted(default_dir.glob("*.onnx"))
+            if candidates:
+                return candidates[0]
+        return None
 
     def synthesize(self, text: str, output_stem: str = "reply") -> TTSResult:
         """Tong hop van ban thanh tep .wav va do RTF thuc te."""
@@ -71,7 +83,8 @@ class LocalVietTTSEngine:
         )
 
     def _try_piper(self, text: str, wav_path: Path) -> Optional[str]:
-        if not self.config.piper_model_path or not self.config.piper_model_path.exists():
+        model_path = self._resolve_piper_model_path()
+        if not model_path:
             return None
         try:
             from piper import PiperVoice  # type: ignore
@@ -79,7 +92,7 @@ class LocalVietTTSEngine:
             return None
         if self._piper_voice is None:
             # Ep dung CPUExecutionProvider de nhuong VRAM cho Ollama va Wav2Lip
-            self._piper_voice = PiperVoice.load(str(self.config.piper_model_path), use_cuda=False)
+            self._piper_voice = PiperVoice.load(str(model_path), use_cuda=False)
         with wave.open(str(wav_path), "wb") as handle:
             self._piper_voice.synthesize_wav(text, handle)
         return "PIPER_ONNX_CPU"
@@ -92,8 +105,12 @@ class LocalVietTTSEngine:
         except ImportError:
             return None
         model_id = "facebook/mms-tts-vie"
-        tokenizer = AutoTokenizer.from_pretrained(model_id)
-        model = VitsModel.from_pretrained(model_id)
+        if self._mms_bundle is None:
+            tokenizer = AutoTokenizer.from_pretrained(model_id)
+            model = VitsModel.from_pretrained(model_id)
+            model.eval()
+            self._mms_bundle = (tokenizer, model)
+        tokenizer, model = self._mms_bundle
         inputs = tokenizer(text, return_tensors="pt")
         with torch.no_grad():
             waveform = model(**inputs).waveform[0].cpu().numpy()
@@ -110,25 +127,36 @@ class LocalVietTTSEngine:
             from vieneu import Vieneu  # type: ignore
         except ImportError:
             return None
-        tts = Vieneu()
-        audio = tts.infer(text=text)
-        tts.save(audio, str(wav_path))
+        if self._vieneu_tts is None:
+            self._vieneu_tts = Vieneu()
+        audio = self._vieneu_tts.infer(text=text)
+        self._vieneu_tts.save(audio, str(wav_path))
         return "VIENEU_TTS_LOCAL"
 
     @staticmethod
     def _write_synthetic_wav(text: str, wav_path: Path, sample_rate: int = 16000) -> None:
-        """Tao tep .wav PCM 16-bit hop le de kiem thu end-to-end khi chua tai model TTS."""
-        words = max(3, len((text or "").split()))
-        duration_sec = min(6.0, max(1.0, words / 3.4))
+        """Tao tep .wav PCM 16-bit co nhip am tiet giong noi de kiem thu Mel-spectrogram & Lip-Sync."""
+        words = [w for w in (text or "").split() if w.strip()]
+        word_count = max(3, len(words))
+        duration_sec = min(6.0, max(1.0, word_count / 3.6))
         total_frames = int(sample_rate * duration_sec)
+        syllable_rate_hz = 4.0
+
         with wave.open(str(wav_path), "wb") as handle:
             handle.setnchannels(1)
             handle.setsampwidth(2)
             handle.setframerate(sample_rate)
             frames = bytearray()
             for idx in range(total_frames):
-                envelope = 0.25 + 0.25 * math.sin(2.0 * math.pi * 3.5 * idx / sample_rate)
-                sample = int(8000 * envelope * math.sin(2.0 * math.pi * 220.0 * idx / sample_rate))
+                t = idx / float(sample_rate)
+                syllable_env = max(0.05, math.sin(math.pi * ((t * syllable_rate_hz) % 1.0))) ** 1.4
+                f0 = 195.0 + 25.0 * math.sin(2.0 * math.pi * 1.3 * t)
+                harmonic = (
+                    0.60 * math.sin(2.0 * math.pi * f0 * t)
+                    + 0.28 * math.sin(2.0 * math.pi * (2.0 * f0) * t)
+                    + 0.12 * math.sin(2.0 * math.pi * (3.0 * f0) * t)
+                )
+                sample = int(max(-32000, min(32000, 11000.0 * syllable_env * harmonic)))
                 frames.extend(struct.pack("<h", sample))
             handle.writeframes(bytes(frames))
 

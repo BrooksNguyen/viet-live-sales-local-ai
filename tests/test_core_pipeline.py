@@ -11,8 +11,14 @@ from pathlib import Path
 
 from evaluation.metrics import compute_percentile, compute_rate_percent, summarize_latencies
 from evaluation.run_ablation import DEFAULT_BENCHMARK, load_benchmark, run_slm_ablation
-from src.audio_visual.lipsync_engine import LipSyncConfig
-from src.audio_visual.tts_engine import TTSConfig
+from src.audio_visual.lipsync_engine import (
+    LipSyncConfig,
+    LocalLipSyncEngine,
+    compute_wav2lip_mel_chunks,
+    resolve_ffmpeg_binary,
+)
+from src.audio_visual.preprocess_face_roi import extract_face_roi_cache, generate_sample_avatar_video
+from src.audio_visual.tts_engine import LocalVietTTSEngine, TTSConfig
 from src.domain.schemas import PROJECT_ROOT, load_domain_config, load_products
 from src.nlp.rag_and_verifier import SchemaDrivenFactSlotVerifier, VietnameseCommentAnalyzer
 from src.pipeline.realtime_assistant import RealtimeSalesAssistant
@@ -257,6 +263,54 @@ class TestDatasetIntegrityAndZeroLeakage(unittest.TestCase):
             self.assertTrue(row["response"].strip())
             norm_comment = " ".join(str(row["comment"]).lower().split())
             self.assertNotIn(norm_comment, test_set)
+
+
+class TestAudioVisualMelRoiAndMuxing(unittest.TestCase):
+    def test_mel_spectrogram_roi_cache_and_ffmpeg_muxing(self) -> None:
+        import numpy as np
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            tmp_path = Path(tmp_dir)
+            tts = LocalVietTTSEngine(TTSConfig(engine="piper", output_dir=tmp_path))
+            tts_res = tts.synthesize(
+                "Dạ mẫu áo Polo giá một trăm bốn mươi chín nghìn đồng miễn phí vận chuyển ạ.",
+                output_stem="mel_test",
+            )
+            self.assertIsNotNone(tts_res.wav_path)
+            wav_file = Path(str(tts_res.wav_path))
+            self.assertTrue(wav_file.exists())
+
+            # 1) Verify real 80x16 Log-Mel spectrogram chunks (non-zero, bounded [-4, 4])
+            mel_chunks = compute_wav2lip_mel_chunks(wav_file, fps=25.0)
+            self.assertGreater(len(mel_chunks), 15)
+            self.assertEqual(mel_chunks[0].shape, (80, 16))
+            self.assertGreater(float(np.std(mel_chunks[0])), 0.05)
+            self.assertLessEqual(float(np.max(mel_chunks[0])), 4.0)
+            self.assertGreaterEqual(float(np.min(mel_chunks[0])), -4.0)
+
+            # 2) Verify avatar video generation & ROI .npz extraction without MediaPipe crash
+            avatar_mp4 = tmp_path / "sample_avatar.mp4"
+            roi_npz = tmp_path / "mouth_roi_256.npz"
+            generate_sample_avatar_video(avatar_mp4, duration_sec=1.2, fps=25.0)
+            self.assertTrue(avatar_mp4.exists())
+            roi_summary = extract_face_roi_cache(avatar_mp4, roi_npz, roi_size=256)
+            self.assertTrue(roi_npz.exists())
+            self.assertGreaterEqual(roi_summary["frames"], 25)
+
+            # 3) Verify LipSync render & real H.264/AAC audio muxing via imageio-ffmpeg / FFmpeg
+            ls_engine = LocalLipSyncEngine(
+                LipSyncConfig(
+                    mode="opencv_viseme_fallback",
+                    avatar_video_path=avatar_mp4,
+                    roi_cache_path=roi_npz,
+                    output_dir=tmp_path,
+                )
+            )
+            ls_res = ls_engine.render(str(wav_file), output_stem="mux_test")
+            self.assertIsNotNone(ls_res.output_video_path)
+            self.assertTrue(Path(str(ls_res.output_video_path)).exists())
+            if resolve_ffmpeg_binary():
+                self.assertTrue(ls_res.audio_muxed)
 
 
 if __name__ == "__main__":

@@ -72,3 +72,25 @@ Per [GITHUB_PUSH_RULES.md](./GITHUB_PUSH_RULES.md) (**Rule 6**), `.githooks/pre-
 - **Verification Executed:**
   - `PYTHONPATH=. .venv/bin/python -m unittest discover -s tests -v` → **Ran 12 tests in 0.626s, OK (0 errors, 0 failures)**.
 - **Status:** Committed and pushed to `origin/main` via `.githooks/pre-push`.
+
+---
+
+## Step 05 — Real Wav2Lip Log-Mel Spectrogram, 6-Channel Masked Batching, Safe ROI Cache & H.264/AAC Muxing
+- **Timestamp:** `2026-12-23T14:23:00+07:00`
+- **Commit Scope:** `feat(audio-visual)`
+- **Objective:** Replace the `np.zeros` Mel-spectrogram placeholder in `LocalLipSyncEngine` with real 80x16 Log-Mel spectrogram extraction, 6-channel lower-half-masked face batching, `MediaPipe 1.x`-safe ROI preprocessing, and browser-ready H.264/AAC muxing via `imageio-ffmpeg`.
+- **Files Modified:**
+  - `src/audio_visual/preprocess_face_roi.py`:
+    - Prevented `AttributeError` when running on `mediapipe >= 1.0` (where `mp.solutions` is absent) by safely probing `getattr(mp, "solutions", None)` with clean fallback to OpenCV frontal face detection and single-instance detector reuse across frames.
+    - Added `generate_sample_avatar_video()` and `ensure_sample_avatar_assets()` (`--generate-if-missing`) to produce an H.264 `yuv420p` frontal presenter idle-loop video and `mouth_roi_256.npz` cache.
+  - `src/audio_visual/tts_engine.py`:
+    - Auto-discovers `.onnx` voice weights in `weights/tts_onnx/`, caches loaded `MMS-TTS` / `VieNeu` models across synthesis turns, and generates syllable-modulated harmonic fallback `.wav` waveforms for deterministic Mel-spectrogram testing.
+  - `src/audio_visual/lipsync_engine.py`:
+    - Implemented `compute_wav2lip_mel_chunks()` (16kHz resampling via `scipy.signal.resample_poly`, 0.97 pre-emphasis, STFT `800/200`, 80-bin triangular Mel filterbank `55..7600 Hz`, symmetric dB normalization `[-4, 4]`, 16-frame sliding windows).
+    - Upgraded `_flush_wav2lip_batch()` to construct true 6-channel lower-half-masked + reference face batches `(B, 6, H, W)` paired with `(B, 1, 80, 16)` Mel batches, supporting both `cached_roi=True` and `cached_roi=False` (uncached full-frame detection for Ablation Table 3), plus `CUDA` → `CoreML` → `CPU` ONNX providers.
+    - Upgraded `resolve_ffmpeg_binary()` and `_mux_audio_ffmpeg()` to auto-fallback to `imageio_ffmpeg.get_ffmpeg_exe()` with `-c:v libx264 -pix_fmt yuv420p -c:a aac -movflags +faststart` so every rendered `.mp4` plays audio+video natively in HTML5 browsers.
+  - `tests/test_core_pipeline.py`: Added `TestAudioVisualMelRoiAndMuxing` verifying 80x16 Log-Mel extraction, ROI `.npz` caching, and `audio_muxed == True` MP4 output.
+- **Verification Executed:**
+  - `PYTHONPATH=. .venv/bin/python -m src.audio_visual.preprocess_face_roi --video data/avatar_assets/sample_avatar.mp4 --out data/avatar_assets/mouth_roi_256.npz --generate-if-missing` → cached 75 frames at 25.0 FPS (`data/avatar_assets/*.mp4` & `*.npz` remain git-ignored).
+  - `PYTHONPATH=. .venv/bin/python -m unittest discover -s tests -v` → **Ran 13 tests in 25.705s, OK (0 errors, 0 failures)**.
+- **Status:** Committed and pushed to `origin/main` via `.githooks/pre-push`.

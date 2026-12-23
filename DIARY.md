@@ -113,3 +113,23 @@ Per [GITHUB_PUSH_RULES.md](./GITHUB_PUSH_RULES.md) (**Rule 6**), `.githooks/pre-
 - **Verification Executed:**
   - `PYTHONPATH=. .venv/bin/python -m unittest discover -s tests -v` → **Ran 14 tests in 5.127s, OK (0 errors, 0 failures)**.
 - **Status:** Committed and pushed to `origin/main` via `.githooks/pre-push`.
+
+---
+
+## Step 07 — 3-Table Single-Factor Ablation on 180-Sample Benchmark & Final Documentation Sync
+- **Timestamp:** `2026-12-23T14:31:00+07:00`
+- **Commit Scope:** `eval(ablation)`
+- **Objective:** Upgrade `evaluation/metrics.py` and `evaluation/run_ablation.py` to execute all 3 Single-Factor Ablation tables across the full 180-sample `test_benchmark.jsonl`, audit and eliminate every remaining unnormalized TTS symbol leak (`0.0%`), update `evaluation/results/*.csv` and `ablation_summary.json`, and finalize `README.md`.
+- **Files Modified:**
+  - `evaluation/metrics.py`: Added pure-Python `compute_wer_percent()`, `compute_cer_percent()`, `clean_transcript_vi()`, and `has_unnormalized_tts_symbols()`.
+  - `evaluation/run_ablation.py`: Upgraded `run_slm_ablation()`, `run_tts_ablation()`, and `run_lipsync_ablation()` to evaluate all 180 samples, export portable relative paths in `tts_manifest.csv` for `eval_tts_wer_phowhisper.ipynb`, and record `slot_accuracy_pct`, `ttft_median_ms`, `unnormalized_symbol_leak_pct`, `p95_rtf`, `cached_roi`, and `audio_muxed`.
+  - `src/preprocessing/text_normalizer.py`: Patched two edge cases discovered during the 180-sample audit (`anh/chị` word slashes → `anh chị` and comma-separated multi-character size lists like `gồm M, L, XL, 2XL` → `gồm em, lờ, ích lờ, hai ích lờ`).
+  - `evaluation/results/{ablation_slm.csv,ablation_tts.csv,ablation_lipsync.csv,ablation_summary.json}`: Exported measured 180-sample results.
+  - `README.md` & `tests/test_core_pipeline.py`: Updated setup/execution instructions for Windows & macOS/Linux and added unit tests for `WER`/`CER` & unnormalized symbol detection.
+- **Verification Executed:**
+  - `PYTHONPATH=. .venv/bin/python -m evaluation.run_ablation --mode all`:
+    - **SLM Ablation (180 samples):** `Verifier OFF` → `100.0%` violation / `0.0%` safe refusal vs `Verifier ON` → **`0.0%` violation (`100.0%` slot accuracy) & `100.0%` safe refusal** (`median 0.019 ms`, `p95 0.026 ms`).
+    - **TTS Normalizer Ablation (180 samples):** `Normalizer OFF` → `90.0%` unnormalized symbol leak vs `Normalizer ON` → **`0.0%` unnormalized symbol leak**.
+    - **Lip-Sync Ablation (150 frames):** `audio_muxed = True` across all configurations.
+  - `PYTHONPATH=. .venv/bin/python -m unittest discover -s tests -v` → **Ran 14 tests in 3.465s, OK (0 errors, 0 failures)**.
+- **Status:** Committed and pushed to `origin/main` via `.githooks/pre-push`.

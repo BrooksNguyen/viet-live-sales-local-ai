@@ -9,7 +9,14 @@ import unittest
 from datetime import date
 from pathlib import Path
 
-from evaluation.metrics import compute_percentile, compute_rate_percent, summarize_latencies
+from evaluation.metrics import (
+    compute_cer_percent,
+    compute_percentile,
+    compute_rate_percent,
+    compute_wer_percent,
+    has_unnormalized_tts_symbols,
+    summarize_latencies,
+)
 from evaluation.run_ablation import DEFAULT_BENCHMARK, load_benchmark, run_slm_ablation
 from src.audio_visual.lipsync_engine import (
     LipSyncConfig,
@@ -230,6 +237,13 @@ class TestEndToEndAndMetrics(unittest.TestCase):
         self.assertGreater(ablation[0]["violation_rate_pct"], ablation[1]["violation_rate_pct"])
         self.assertEqual(ablation[1]["violation_rate_pct"], 0.0)
         self.assertEqual(ablation[1]["safe_refusal_pass_pct"], 100.0)
+
+        # Verify pure-Python WER/CER & unnormalized symbol leak detector
+        self.assertEqual(compute_wer_percent("một trăm bốn mươi chín nghìn", "một trăm bốn mươi chín nghìn"), 0.0)
+        self.assertGreater(compute_wer_percent("một trăm bốn mươi chín nghìn", "một trăm chín mươi nghìn"), 0.0)
+        self.assertEqual(compute_cer_percent("ô cốp bốn sao", "ô cốp bốn sao!"), 0.0)
+        self.assertTrue(has_unnormalized_tts_symbols("Giá 149k freeship"))
+        self.assertFalse(has_unnormalized_tts_symbols("Giá một trăm bốn mươi chín nghìn đồng miễn phí vận chuyển"))
 
 
 class TestDatasetIntegrityAndZeroLeakage(unittest.TestCase):

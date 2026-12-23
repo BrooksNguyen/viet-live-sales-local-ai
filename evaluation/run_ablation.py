@@ -8,12 +8,20 @@ import argparse
 import csv
 import json
 import time
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Sequence
 
-from evaluation.metrics import compute_rate_percent, mean_value, summarize_latencies
+from evaluation.metrics import (
+    compute_percentile,
+    compute_rate_percent,
+    has_unnormalized_tts_symbols,
+    mean_value,
+    summarize_latencies,
+)
 from src.audio_visual.lipsync_engine import LipSyncConfig, LocalLipSyncEngine
+from src.audio_visual.preprocess_face_roi import ensure_sample_avatar_assets
 from src.audio_visual.tts_engine import LocalVietTTSEngine, TTSConfig
 from src.domain.schemas import (
     PROJECT_ROOT,
@@ -49,71 +57,97 @@ def run_slm_ablation(
     samples: List[Dict[str, Any]],
     use_ollama: bool = False,
     ollama_model: str = "qwen2.5:3b",
+    ollama_models: Sequence[str] | None = None,
 ) -> List[Dict[str, Any]]:
     """Ablation 1: So sanh Tắt vs Bật SchemaDrivenFactSlotVerifier tren cung tap test."""
     slm = OllamaLocalSLM()
-    profile = load_hardware_profile("standard_6gb")
-    if ollama_model and ollama_model != profile.ollama_tag:
-        from dataclasses import replace
-
-        profile = replace(profile, ollama_tag=ollama_model)
+    base_profile = load_hardware_profile("standard_6gb")
+    model_tags = list(ollama_models) if ollama_models else [ollama_model]
 
     rows: List[Dict[str, Any]] = []
-    for verifier_enabled in (False, True):
-        hallucinations = 0
-        correct_refusals = 0
-        refusal_total = 0
-        latencies: List[float] = []
+    for tag in model_tags:
+        profile = replace(base_profile, ollama_tag=tag) if tag != base_profile.ollama_tag else base_profile
+        for verifier_enabled in (False, True):
+            hallucinations = 0
+            correct_refusals = 0
+            refusal_total = 0
+            latencies: List[float] = []
+            ttft_list: List[float] = []
 
-        for item in samples:
-            domain_cfg = load_domain_config(str(item["domain"]))
-            products = load_products(domain_cfg)
-            event = VietnameseCommentAnalyzer.analyze(str(item["comment"]), domain_cfg)
-            product = VietnameseCommentAnalyzer.select_product(
-                str(item["comment"]), products, domain_cfg.default_product_id
+            for item in samples:
+                domain_cfg = load_domain_config(str(item["domain"]))
+                products = load_products(domain_cfg)
+                event = VietnameseCommentAnalyzer.analyze(str(item["comment"]), domain_cfg)
+                product = VietnameseCommentAnalyzer.select_product(
+                    str(item["comment"]), products, domain_cfg.default_product_id
+                )
+                slots = SchemaDrivenFactSlotVerifier.lock_facts(event, product, reference_date=REFERENCE_DATE)
+                grounded_fallback = SchemaDrivenFactSlotVerifier.build_grounded_reply(event, product, slots)
+
+                t0 = time.perf_counter()
+                if use_ollama:
+                    gen_metrics = slm.generate_with_metrics(
+                        event, slots, profile, grounded_fallback, use_ollama=True
+                    )
+                    candidate = gen_metrics.text
+                    ttft_list.append(gen_metrics.ttft_ms)
+                else:
+                    # Dung simulated_bad_reply de kiem chung kha nang chan sai lech cua Verifier
+                    candidate = str(item.get("simulated_bad_reply", grounded_fallback))
+                    ttft_list.append(round((time.perf_counter() - t0) * 1000.0, 3))
+
+                if verifier_enabled:
+                    ver_res = SchemaDrivenFactSlotVerifier.verify_and_repair(
+                        candidate,
+                        slots,
+                        grounded_fallback,
+                        max_words=domain_cfg.max_reply_words + 12,
+                    )
+                    final_text = ver_res.verified_text
+                else:
+                    final_text = candidate
+                latencies.append((time.perf_counter() - t0) * 1000.0)
+
+                audit = SchemaDrivenFactSlotVerifier.verify_and_repair(
+                    final_text,
+                    slots,
+                    grounded_fallback,
+                    max_words=domain_cfg.max_reply_words + 12,
+                )
+                if audit.violations:
+                    hallucinations += 1
+                if item.get("expect_refusal"):
+                    refusal_total += 1
+                    if not audit.violations:
+                        correct_refusals += 1
+
+            lat_summary = summarize_latencies(latencies)
+            ttft_summary = summarize_latencies(ttft_list)
+            violation_pct = compute_rate_percent(hallucinations, len(samples))
+            tag_slug = tag.replace(":", "_").replace("/", "_").upper()
+            prefix = f"SLM_{tag_slug}" if use_ollama else "SLM_BAD_REPLY_STRESS"
+            rows.append(
+                {
+                    "config_id": f"{prefix}_VERIFIER_{'ON' if verifier_enabled else 'OFF'}",
+                    "model_tag": profile.ollama_tag if use_ollama else "stress_test_fixture",
+                    "verifier_enabled": verifier_enabled,
+                    "samples": len(samples),
+                    "slot_accuracy_pct": round(100.0 - violation_pct, 2),
+                    "violation_rate_pct": violation_pct,
+                    "safe_refusal_pass_pct": compute_rate_percent(correct_refusals, refusal_total),
+                    "ttft_median_ms": ttft_summary["median_ms"],
+                    "median_ms": lat_summary["median_ms"],
+                    "p95_ms": lat_summary["p95_ms"],
+                }
             )
-            slots = SchemaDrivenFactSlotVerifier.lock_facts(event, product, reference_date=REFERENCE_DATE)
-            grounded_fallback = SchemaDrivenFactSlotVerifier.build_grounded_reply(event, product, slots)
-
-            t0 = time.perf_counter()
-            if use_ollama:
-                candidate, _ = slm.generate(event, slots, profile, grounded_fallback, use_ollama=True)
-            else:
-                # Dung simulated_bad_reply de kiem chung kha nang chan sai lech cua Verifier
-                candidate = str(item.get("simulated_bad_reply", grounded_fallback))
-
-            if verifier_enabled:
-                ver_res = SchemaDrivenFactSlotVerifier.verify_and_repair(candidate, slots, grounded_fallback)
-                final_text = ver_res.verified_text
-            else:
-                final_text = candidate
-            latencies.append((time.perf_counter() - t0) * 1000.0)
-
-            audit = SchemaDrivenFactSlotVerifier.verify_and_repair(final_text, slots, grounded_fallback)
-            if audit.violations:
-                hallucinations += 1
-            if item.get("expect_refusal"):
-                refusal_total += 1
-                if not audit.violations:
-                    correct_refusals += 1
-
-        lat_summary = summarize_latencies(latencies)
-        rows.append(
-            {
-                "config_id": f"SLM_{'OLLAMA' if use_ollama else 'BAD_REPLY_STRESS'}_VERIFIER_{'ON' if verifier_enabled else 'OFF'}",
-                "model_tag": profile.ollama_tag if use_ollama else "stress_test_fixture",
-                "verifier_enabled": verifier_enabled,
-                "samples": len(samples),
-                "violation_rate_pct": compute_rate_percent(hallucinations, len(samples)),
-                "safe_refusal_pass_pct": compute_rate_percent(correct_refusals, refusal_total),
-                "median_ms": lat_summary["median_ms"],
-                "p95_ms": lat_summary["p95_ms"],
-            }
-        )
     return rows
 
 
-def run_tts_ablation(samples: List[Dict[str, Any]], export_wavs: bool = False) -> List[Dict[str, Any]]:
+def run_tts_ablation(
+    samples: List[Dict[str, Any]],
+    export_wavs: bool = False,
+    engines: Sequence[str] = ("piper",),
+) -> List[Dict[str, Any]]:
     """Ablation 2: So sanh Tắt vs Bật VietEcomTextNormalizer va do RTF thuc te."""
     normalizer = VietEcomTextNormalizer()
     wav_dir = RESULTS_DIR / "tts_wavs"
@@ -121,43 +155,59 @@ def run_tts_ablation(samples: List[Dict[str, Any]], export_wavs: bool = False) -
     manifest_rows: List[Dict[str, str]] = []
     rows: List[Dict[str, Any]] = []
 
-    for norm_enabled in (False, True):
-        engine = LocalVietTTSEngine(TTSConfig(engine="piper", output_dir=wav_dir))
-        rtfs: List[float] = []
-        latencies: List[float] = []
-        backends: set[str] = set()
+    for eng_name in engines:
+        norm_modes = (False, True) if eng_name == "piper" else (True,)
+        for norm_enabled in norm_modes:
+            engine = LocalVietTTSEngine(TTSConfig(engine=eng_name, output_dir=wav_dir))
+            rtfs: List[float] = []
+            latencies: List[float] = []
+            backends: set[str] = set()
+            symbol_leaks = 0
 
-        for item in samples:
-            domain_cfg = load_domain_config(str(item["domain"]))
-            products = load_products(domain_cfg)
-            event = VietnameseCommentAnalyzer.analyze(str(item["comment"]), domain_cfg)
-            product = VietnameseCommentAnalyzer.select_product(
-                str(item["comment"]), products, domain_cfg.default_product_id
+            for item in samples:
+                domain_cfg = load_domain_config(str(item["domain"]))
+                products = load_products(domain_cfg)
+                event = VietnameseCommentAnalyzer.analyze(str(item["comment"]), domain_cfg)
+                product = VietnameseCommentAnalyzer.select_product(
+                    str(item["comment"]), products, domain_cfg.default_product_id
+                )
+                slots = SchemaDrivenFactSlotVerifier.lock_facts(event, product, reference_date=REFERENCE_DATE)
+                base_text = SchemaDrivenFactSlotVerifier.build_grounded_reply(event, product, slots)
+                norm_text = normalizer.normalize_for_tts(base_text).normalized_text
+                spoken = norm_text if norm_enabled else base_text
+                if has_unnormalized_tts_symbols(spoken):
+                    symbol_leaks += 1
+
+                stem = f"{eng_name}_{item['sample_id']}_norm_{int(norm_enabled)}"
+                res = engine.synthesize(spoken, output_stem=stem)
+                rtfs.append(res.rtf)
+                latencies.append(res.compute_ms)
+                backends.add(res.backend)
+                if export_wavs and res.wav_path:
+                    rel_wav = str(Path(res.wav_path).relative_to(PROJECT_ROOT))
+                    manifest_rows.append(
+                        {
+                            "config_id": f"TTS_{eng_name.upper()}_NORM_{'ON' if norm_enabled else 'OFF'}",
+                            "wav_path": rel_wav,
+                            "raw_text": base_text,
+                            "reference_text": norm_text,
+                        }
+                    )
+
+            lat_summary = summarize_latencies(latencies)
+            rows.append(
+                {
+                    "config_id": f"TTS_{eng_name.upper()}_NORM_{'ON' if norm_enabled else 'OFF'}",
+                    "backend": ",".join(sorted(backends)),
+                    "normalizer_enabled": norm_enabled,
+                    "samples": len(samples),
+                    "unnormalized_symbol_leak_pct": compute_rate_percent(symbol_leaks, len(samples)),
+                    "mean_rtf": mean_value(rtfs),
+                    "p95_rtf": round(compute_percentile(rtfs, 95.0), 4),
+                    "median_ms": lat_summary["median_ms"],
+                    "p95_ms": lat_summary["p95_ms"],
+                }
             )
-            slots = SchemaDrivenFactSlotVerifier.lock_facts(event, product, reference_date=REFERENCE_DATE)
-            base_text = SchemaDrivenFactSlotVerifier.build_grounded_reply(event, product, slots)
-            spoken = normalizer.normalize_for_tts(base_text).normalized_text if norm_enabled else base_text
-
-            stem = f"{item['sample_id']}_norm_{int(norm_enabled)}"
-            res = engine.synthesize(spoken, output_stem=stem)
-            rtfs.append(res.rtf)
-            latencies.append(res.compute_ms)
-            backends.add(res.backend)
-            if export_wavs and res.wav_path:
-                manifest_rows.append({"wav_path": res.wav_path, "reference_text": spoken})
-
-        lat_summary = summarize_latencies(latencies)
-        rows.append(
-            {
-                "config_id": f"TTS_PIPER_NORM_{'ON' if norm_enabled else 'OFF'}",
-                "backend": ",".join(sorted(backends)),
-                "normalizer_enabled": norm_enabled,
-                "samples": len(samples),
-                "mean_rtf": mean_value(rtfs),
-                "median_ms": lat_summary["median_ms"],
-                "p95_ms": lat_summary["p95_ms"],
-            }
-        )
 
     if export_wavs and manifest_rows:
         _write_csv(RESULTS_DIR / "tts_manifest.csv", manifest_rows)
@@ -165,21 +215,46 @@ def run_tts_ablation(samples: List[Dict[str, Any]], export_wavs: bool = False) -
 
 
 def run_lipsync_ablation(samples: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """Ablation 3: Do luong toc do Lip-Sync fallback tren file .wav dau tien."""
+    """Ablation 3: Do luong toc do Lip-Sync tren cung 01 video nhan vat mau (Cached ROI vs Uncached)."""
+    avatar_vid = PROJECT_ROOT / "data" / "avatar_assets" / "sample_avatar.mp4"
+    roi_npz = PROJECT_ROOT / "data" / "avatar_assets" / "mouth_roi_256.npz"
+    ensure_sample_avatar_assets(avatar_vid, roi_npz, roi_size=256)
+
     wav_dir = RESULTS_DIR / "tts_wavs"
     tts = LocalVietTTSEngine(TTSConfig(engine="piper", output_dir=wav_dir))
-    tts_res = tts.synthesize("Xin chào anh chị đến với buổi phát sóng mẫu.", output_stem="ls_probe")
+    probe_text = (
+        "Dạ mẫu áo Polo sợi tre mình chọn sai lờ là vừa vặn ạ, "
+        "sản phẩm đang giảm bốn mươi ba phần trăm còn một trăm bốn mươi chín nghìn đồng ạ."
+    )
+    tts_res = tts.synthesize(probe_text, output_stem="ls_probe")
     if not tts_res.wav_path:
         return []
 
+    configs = [
+        ("LS_OPENCV_VISEME_UNCACHED", "opencv_viseme_fallback", 256, False),
+        ("LS_OPENCV_VISEME_CACHED", "opencv_viseme_fallback", 256, True),
+        ("LS_WAV2LIP_96_UNCACHED", "wav2lip_onnx", 96, False),
+        ("LS_WAV2LIP_96_CACHED", "wav2lip_onnx", 96, True),
+        ("LS_WAV2LIP_256_CACHED", "wav2lip_onnx", 256, True),
+    ]
     rows: List[Dict[str, Any]] = []
-    for mode, roi_size in (("opencv_viseme_fallback", 256), ("wav2lip_onnx", 96)):
-        engine = LocalLipSyncEngine(LipSyncConfig(mode=mode, roi_size=roi_size, output_dir=RESULTS_DIR / "ls_tmp"))
-        res = engine.render(tts_res.wav_path, output_stem=f"probe_{mode}_{roi_size}")
+    for cfg_id, mode, roi_size, cached in configs:
+        engine = LocalLipSyncEngine(
+            LipSyncConfig(
+                mode=mode,
+                roi_size=roi_size,
+                cached_roi=cached,
+                avatar_video_path=avatar_vid,
+                roi_cache_path=roi_npz,
+                output_dir=RESULTS_DIR / "ls_tmp",
+            )
+        )
+        res = engine.render(tts_res.wav_path, output_stem=f"probe_{cfg_id.lower()}")
         rows.append(
             {
-                "config_id": f"LS_{mode.upper()}_{roi_size}",
+                "config_id": cfg_id,
                 "backend": res.backend,
+                "cached_roi": cached,
                 "roi_size": res.roi_size,
                 "frames": res.frames_rendered,
                 "actual_fps": res.fps,
@@ -206,13 +281,22 @@ def main() -> None:
     parser.add_argument("--benchmark", type=Path, default=DEFAULT_BENCHMARK)
     parser.add_argument("--use-ollama", action="store_true")
     parser.add_argument("--ollama-model", type=str, default="qwen2.5:3b")
+    parser.add_argument(
+        "--tts-engines",
+        type=str,
+        default="piper",
+        help="Danh sach TTS engine phan tach dau phay (vi du: piper,mms,vieneu)",
+    )
     parser.add_argument("--export-wavs", action="store_true")
     args = parser.parse_args()
 
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     samples = load_benchmark(args.benchmark)
+    tts_engines = [e.strip() for e in args.tts_engines.split(",") if e.strip()]
     summary: Dict[str, Any] = {
-        "benchmark_file": str(args.benchmark),
+        "benchmark_file": str(args.benchmark.relative_to(PROJECT_ROOT))
+        if args.benchmark.is_relative_to(PROJECT_ROOT)
+        else str(args.benchmark),
         "samples_count": len(samples),
         "reference_date": REFERENCE_DATE.isoformat(),
         "system_resources": sample_system_resources(),
@@ -223,7 +307,7 @@ def main() -> None:
         summary["slm_ablation"] = slm_rows
         _write_csv(RESULTS_DIR / "ablation_slm.csv", slm_rows)
     if args.mode in ("tts", "all"):
-        tts_rows = run_tts_ablation(samples, export_wavs=args.export_wavs)
+        tts_rows = run_tts_ablation(samples, export_wavs=args.export_wavs, engines=tts_engines)
         summary["tts_ablation"] = tts_rows
         _write_csv(RESULTS_DIR / "ablation_tts.csv", tts_rows)
     if args.mode in ("lipsync", "all"):

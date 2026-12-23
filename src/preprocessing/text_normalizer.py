@@ -216,6 +216,7 @@ class VietEcomTextNormalizer:
         working = self._expand_per_unit_slashes(working, applied_rules)
         working = self._expand_size_tokens(working, applied_rules)
         working = self._expand_loanwords(working, applied_rules)
+        working = self._expand_word_slashes(working, applied_rules)
         working = self._expand_standalone_numbers(working, applied_rules)
         working = re.sub(r"\s+([,.;:!?])", r"\1", working)
         working = " ".join(working.split())
@@ -444,17 +445,54 @@ class VietEcomTextNormalizer:
             flags=re.IGNORECASE,
         )
 
+        def _repl_comma_list(match: re.Match[str]) -> str:
+            rules.append("APPAREL_SIZE_COMMA_LIST")
+            lead = match.group(1)
+            parts = [p.strip().lower() for p in match.group(2).split(",")]
+            spoken = ", ".join(self.SIZE_PHONETIC_MAP.get(p, p) for p in parts)
+            if lead.lower().strip() in ("size", "sz"):
+                return f"sai {spoken}"
+            return f"{lead} {spoken}"
+
+        text = re.sub(
+            r"\b(gồm|size|sz)\s+((?:xs|s|m|l|xl|2xl|xxl|3xl)(?:\s*,\s*(?:xs|s|m|l|xl|2xl|xxl|3xl))+)\b",
+            _repl_comma_list,
+            text,
+            flags=re.IGNORECASE,
+        )
+
         def _repl(match: re.Match[str]) -> str:
             rules.append("APPAREL_SIZE")
             code = match.group(1).lower()
             return f"sai {self.SIZE_PHONETIC_MAP.get(code, code)}"
 
-        return re.sub(
+        text = re.sub(
             r"\b(?:size|sz)\s*(xs|s|m|l|xl|2xl|xxl|3xl)\b",
             _repl,
             text,
             flags=re.IGNORECASE,
         )
+
+        def _repl_standalone_multi_char_size(match: re.Match[str]) -> str:
+            rules.append("APPAREL_SIZE_CODE")
+            code = match.group(1).lower()
+            return self.SIZE_PHONETIC_MAP.get(code, code)
+
+        return re.sub(
+            r"\b(2xl|3xl|xxl|xl|xs)\b",
+            _repl_standalone_multi_char_size,
+            text,
+            flags=re.IGNORECASE,
+        )
+
+    def _expand_word_slashes(self, text: str, rules: List[str]) -> str:
+        """Chuan hoa 'anh/chị', 'đổi/trả' thanh 'anh chị', 'đổi trả' cho TTS."""
+        if "/" not in text:
+            return text
+        updated = re.sub(r"([^\W\d_]+)\s*/\s*([^\W\d_]+)", r"\1 \2", text, flags=re.UNICODE)
+        if updated != text:
+            rules.append("WORD_SLASH_JOIN")
+        return updated
 
     def _expand_loanwords(self, text: str, rules: List[str]) -> str:
         working = text

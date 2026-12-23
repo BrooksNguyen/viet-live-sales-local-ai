@@ -32,7 +32,7 @@ class NormalizationResult:
 
 
 class VietEcomTextNormalizer:
-    """Chuan hoa so lon, so thap phan, ngay thang, don vi nong san/OCOP va tu viet tat."""
+    """Chuan hoa so lon, khoang so, ngay thang, don vi nong san/OCOP va tu viet tat."""
 
     DIGIT_WORDS: Tuple[str, ...] = (
         "không",
@@ -58,11 +58,36 @@ class VietEcomTextNormalizer:
         "3xl": "ba ích lờ",
     }
 
+    PER_UNIT_MAP: Dict[str, str] = {
+        "thùng": "một thùng",
+        "hộp": "một hộp",
+        "túi": "một túi",
+        "gói": "một gói",
+        "lốc": "một lốc",
+        "chai": "một chai",
+        "lon": "một lon",
+        "lọ": "một lọ",
+        "hũ": "một hũ",
+        "kg": "một ký",
+        "ký": "một ký",
+        "kí": "một ký",
+        "chiếc": "một chiếc",
+        "cái": "một cái",
+        "áo": "một áo",
+        "quả": "một quả",
+        "trái": "một trái",
+        "combo": "một com bô",
+    }
+
     LOANWORD_LEXICON: Tuple[Tuple[str, str, str], ...] = (
         (r"\bflash\s*sale\b", "phờ lát sêu", "LOANWORD_FLASH_SALE"),
         (r"\bfreeship\b", "miễn phí vận chuyển", "LOANWORD_FREESHIP"),
+        (r"\bfree\s*ship\b", "miễn phí vận chuyển", "LOANWORD_FREESHIP"),
         (r"\bfs\b", "miễn phí vận chuyển", "ABBR_FS"),
+        (r"\bcod\b", "thanh toán khi nhận hàng", "ABBR_COD"),
+        (r"\bship\b", "giao hàng", "LOANWORD_SHIP"),
         (r"\bvoucher\b", "vao chờ", "LOANWORD_VOUCHER"),
+        (r"\bcombo\b", "com bô", "LOANWORD_COMBO"),
         (r"\bdeal\b", "điu", "LOANWORD_DEAL"),
         (r"\bform\b", "phom", "LOANWORD_FORM"),
         (r"\blivestream\b", "lai trym", "LOANWORD_LIVESTREAM"),
@@ -75,7 +100,12 @@ class VietEcomTextNormalizer:
         (r"\bsp\b", "sản phẩm", "ABBR_SP"),
         (r"\bbn\b", "bao nhiêu", "ABBR_BN"),
         (r"\bko\b", "không", "ABBR_KO"),
+        (r"\bk0\b", "không", "ABBR_KO"),
+        (r"\bkhum\b", "không", "ABBR_KHUM"),
+        (r"\bđc\b", "được", "ABBR_DC"),
         (r"\bdc\b", "được", "ABBR_DC"),
+        (r"\bmk\b", "mình", "ABBR_MK"),
+        (r"\bny\b", "người yêu", "ABBR_NY"),
     )
 
     @classmethod
@@ -103,7 +133,11 @@ class VietEcomTextNormalizer:
             return cls.number_to_vietnamese_words(int(normalized))
         left, right = normalized.split(".", 1)
         left_words = cls.number_to_vietnamese_words(int(left))
-        right_words = " ".join(cls.DIGIT_WORDS[int(ch)] for ch in right if ch.isdigit())
+        right_stripped = right.rstrip("0") or "0"
+        if len(right_stripped) == 1:
+            right_words = cls.DIGIT_WORDS[int(right_stripped)]
+        else:
+            right_words = " ".join(cls.DIGIT_WORDS[int(ch)] for ch in right_stripped if ch.isdigit())
         return f"{left_words} phẩy {right_words}".strip()
 
     @classmethod
@@ -136,8 +170,36 @@ class VietEcomTextNormalizer:
         head = f"{cls.number_to_vietnamese_words(high)} {label}"
         if low == 0:
             return head
+        if divisor == 1_000_000:
+            thousands, rem = divmod(low, 1000)
+            if thousands == 0:
+                if rem < 10:
+                    return f"{head} không nghìn không trăm lẻ {cls.DIGIT_WORDS[rem]}"
+                if rem < 100:
+                    return f"{head} không nghìn không trăm {cls._read_two_digits(rem)}"
+                return f"{head} không nghìn {cls._read_three_digits(rem)}"
+            if thousands < 100:
+                th_str = (
+                    f"không trăm {cls._read_two_digits(thousands)} nghìn"
+                    if thousands >= 10
+                    else f"không trăm lẻ {cls.DIGIT_WORDS[thousands]} nghìn"
+                )
+                if rem == 0:
+                    return f"{head} {th_str}"
+                if rem < 100:
+                    rem_str = (
+                        f"không trăm {cls._read_two_digits(rem)}"
+                        if rem >= 10
+                        else f"không trăm lẻ {cls.DIGIT_WORDS[rem]}"
+                    )
+                    return f"{head} {th_str} {rem_str}"
+                return f"{head} {th_str} {cls._read_three_digits(rem)}"
         if low < 100 and divisor == 1000:
-            return f"{head} không trăm {cls._read_two_digits(low)}" if low >= 10 else f"{head} không trăm lẻ {cls.DIGIT_WORDS[low]}"
+            return (
+                f"{head} không trăm {cls._read_two_digits(low)}"
+                if low >= 10
+                else f"{head} không trăm lẻ {cls.DIGIT_WORDS[low]}"
+            )
         return f"{head} {cls.number_to_vietnamese_words(low)}"
 
     def normalize_for_tts(self, text: str) -> NormalizationResult:
@@ -147,10 +209,15 @@ class VietEcomTextNormalizer:
         working = (text or "").strip()
 
         working = self._expand_dates(working, applied_rules)
+        working = self._expand_star_ratings_and_temperature(working, applied_rules)
+        working = self._expand_ranges(working, applied_rules)
         working = self._expand_currency_and_discount(working, applied_rules)
         working = self._expand_measurements(working, applied_rules)
+        working = self._expand_per_unit_slashes(working, applied_rules)
         working = self._expand_size_tokens(working, applied_rules)
         working = self._expand_loanwords(working, applied_rules)
+        working = self._expand_standalone_numbers(working, applied_rules)
+        working = re.sub(r"\s+([,.;:!?])", r"\1", working)
         working = " ".join(working.split())
 
         elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 3)
@@ -163,29 +230,128 @@ class VietEcomTextNormalizer:
         )
 
     def _expand_dates(self, text: str, rules: List[str]) -> str:
-        def _repl(match: re.Match[str]) -> str:
-            rules.append("DATE_DMY")
+        def _repl_dmy(match: re.Match[str]) -> str:
             day, month, year = int(match.group(1)), int(match.group(2)), int(match.group(3))
+            if not (1 <= day <= 31 and 1 <= month <= 12):
+                return match.group(0)
+            rules.append("DATE_DMY")
             return (
                 f"ngày {self.number_to_vietnamese_words(day)} "
                 f"tháng {self.number_to_vietnamese_words(month)} "
                 f"năm {self.number_to_vietnamese_words(year)}"
             )
 
-        return re.sub(r"\b(\d{1,2})/(\d{1,2})/(\d{4})\b", _repl, text)
+        text = re.sub(r"\b(\d{1,2})/(\d{1,2})/(\d{4})\b", _repl_dmy, text)
+
+        def _repl_iso(match: re.Match[str]) -> str:
+            year, month, day = int(match.group(1)), int(match.group(2)), int(match.group(3))
+            if not (1 <= day <= 31 and 1 <= month <= 12):
+                return match.group(0)
+            rules.append("DATE_ISO")
+            return (
+                f"ngày {self.number_to_vietnamese_words(day)} "
+                f"tháng {self.number_to_vietnamese_words(month)} "
+                f"năm {self.number_to_vietnamese_words(year)}"
+            )
+
+        return re.sub(r"\b(20\d{2})-(\d{2})-(\d{2})\b", _repl_iso, text)
+
+    def _expand_star_ratings_and_temperature(self, text: str, rules: List[str]) -> str:
+        def _repl_star(match: re.Match[str]) -> str:
+            rules.append("STAR_RATING")
+            return f"{self.number_to_vietnamese_words(int(match.group(1)))} sao"
+
+        text = re.sub(r"\b([1-5])\s*\*(?!\w)", _repl_star, text)
+
+        def _repl_temp_range(match: re.Match[str]) -> str:
+            rules.append("TEMPERATURE_CELSIUS_RANGE")
+            low = self.number_to_vietnamese_words(int(match.group(1)))
+            high = self.number_to_vietnamese_words(int(match.group(2)))
+            return f"{low} đến {high} độ xê"
+
+        text = re.sub(
+            r"\b(\d{1,2})\s*[-–]\s*(\d{1,2})\s*(?:°\s*c|độ\s*c)\b",
+            _repl_temp_range,
+            text,
+            flags=re.IGNORECASE,
+        )
+
+        def _repl_temp(match: re.Match[str]) -> str:
+            rules.append("TEMPERATURE_CELSIUS")
+            return f"{self.number_to_vietnamese_words(int(match.group(1)))} độ xê"
+
+        return re.sub(
+            r"\b(\d{1,2})\s*(?:°\s*c|độ\s*c)\b",
+            _repl_temp,
+            text,
+            flags=re.IGNORECASE,
+        )
+
+    def _expand_ranges(self, text: str, rules: List[str]) -> str:
+        """Mo rong khoang so nhu '48-78kg', '149k-199k', '10-14 ngày', '4-5 quả'."""
+        def _repl_price_k_range(match: re.Match[str]) -> str:
+            rules.append("RANGE_PRICE_K")
+            low = self.number_to_vietnamese_words(int(match.group(1)))
+            high = self.number_to_vietnamese_words(int(match.group(2)))
+            return f"{low} đến {high} nghìn đồng"
+
+        text = re.sub(
+            r"\b(\d{1,4})\s*k\s*[-–]\s*(\d{1,4})\s*k\b",
+            _repl_price_k_range,
+            text,
+            flags=re.IGNORECASE,
+        )
+
+        def _repl_weight_range(match: re.Match[str]) -> str:
+            rules.append("RANGE_WEIGHT_KG")
+            low = self.decimal_to_vietnamese_words(match.group(1))
+            high = self.decimal_to_vietnamese_words(match.group(2))
+            return f"{low} đến {high} ký"
+
+        text = re.sub(
+            r"\b(\d{1,3}(?:[.,]\d)?)\s*[-–]\s*(\d{1,3}(?:[.,]\d)?)\s*(?:kg|kí|kilo)\b",
+            _repl_weight_range,
+            text,
+            flags=re.IGNORECASE,
+        )
+
+        def _repl_generic_range(match: re.Match[str]) -> str:
+            rules.append("RANGE_NUMERIC")
+            low = self.number_to_vietnamese_words(int(match.group(1)))
+            high = self.number_to_vietnamese_words(int(match.group(2)))
+            return f"{low} đến {high}"
+
+        return re.sub(r"\b(\d{1,4})\s*[-–]\s*(\d{1,4})\b", _repl_generic_range, text)
 
     def _expand_measurements(self, text: str, rules: List[str]) -> str:
-        def _repl_height(match: re.Match[str]) -> str:
+        def _repl_height_two(match: re.Match[str]) -> str:
             rules.append("METRIC_HEIGHT_M_CM")
-            return f"một mét {self.number_to_vietnamese_words(int(match.group(1)))}"
+            meters = self.number_to_vietnamese_words(int(match.group(1)))
+            cm_raw = match.group(2)
+            cm_val = int(cm_raw)
+            if cm_val == 0:
+                return f"{meters} mét"
+            if cm_raw.startswith("0"):
+                return f"{meters} mét lẻ {self.DIGIT_WORDS[cm_val]}"
+            return f"{meters} mét {self.number_to_vietnamese_words(cm_val)}"
 
-        text = re.sub(r"\b1\s*m\s*(\d{2})\b", _repl_height, text, flags=re.IGNORECASE)
+        text = re.sub(r"\b([12])\s*m\s*(\d{2})\b", _repl_height_two, text, flags=re.IGNORECASE)
+
+        def _repl_height_one(match: re.Match[str]) -> str:
+            rules.append("METRIC_HEIGHT_M_DEC")
+            meters = self.number_to_vietnamese_words(int(match.group(1)))
+            dec_val = int(match.group(2)) * 10
+            if dec_val == 0:
+                return f"{meters} mét"
+            return f"{meters} mét {self.number_to_vietnamese_words(dec_val)}"
+
+        text = re.sub(r"\b([12])\s*m\s*([1-9])\b", _repl_height_one, text, flags=re.IGNORECASE)
 
         def _repl_cm(match: re.Match[str]) -> str:
             rules.append("METRIC_HEIGHT_CM")
             return f"{self.number_to_vietnamese_words(int(match.group(1)))} xen ti mét"
 
-        text = re.sub(r"\b(1[4-9]\d)\s*cm\b", _repl_cm, text, flags=re.IGNORECASE)
+        text = re.sub(r"\b(\d{2,3})\s*cm\b", _repl_cm, text, flags=re.IGNORECASE)
 
         def _repl_kg(match: re.Match[str]) -> str:
             rules.append("METRIC_WEIGHT_KG")
@@ -195,11 +361,43 @@ class VietEcomTextNormalizer:
 
         def _repl_gram(match: re.Match[str]) -> str:
             rules.append("METRIC_WEIGHT_GRAM")
-            return f"{self.number_to_vietnamese_words(int(match.group(1)))} gam"
+            return f"{self.decimal_to_vietnamese_words(match.group(1))} gam"
 
-        return re.sub(r"\b(\d{1,4})\s*(?:gr|gram|g)\b", _repl_gram, text, flags=re.IGNORECASE)
+        text = re.sub(r"\b(\d{1,4}(?:[.,]\d)?)\s*(?:gr|gram|g)\b", _repl_gram, text, flags=re.IGNORECASE)
+
+        def _repl_ml(match: re.Match[str]) -> str:
+            rules.append("METRIC_VOLUME_ML")
+            return f"{self.number_to_vietnamese_words(int(match.group(1)))} mi li lít"
+
+        text = re.sub(r"\b(\d{1,4})\s*ml\b", _repl_ml, text, flags=re.IGNORECASE)
+
+        def _repl_liter(match: re.Match[str]) -> str:
+            rules.append("METRIC_VOLUME_LITER")
+            return f"{self.decimal_to_vietnamese_words(match.group(1))} lít"
+
+        return re.sub(r"\b(\d{1,3}(?:[.,]\d)?)\s*(?:lít|lit)\b", _repl_liter, text, flags=re.IGNORECASE)
+
+    def _expand_per_unit_slashes(self, text: str, rules: List[str]) -> str:
+        """Chuan hoa ky hieu '/thùng', '/hộp', '/kg' thanh ' một thùng', ' một hộp', ' một ký'."""
+        units_pattern = "|".join(sorted((re.escape(k) for k in self.PER_UNIT_MAP), key=len, reverse=True))
+
+        def _repl(match: re.Match[str]) -> str:
+            unit_key = match.group(1).lower()
+            spoken = self.PER_UNIT_MAP.get(unit_key)
+            if not spoken:
+                return match.group(0)
+            rules.append("PER_UNIT_SLASH")
+            return f" {spoken}"
+
+        return re.sub(rf"\s*/\s*({units_pattern})\b", _repl, text, flags=re.IGNORECASE)
 
     def _expand_currency_and_discount(self, text: str, rules: List[str]) -> str:
+        def _repl_million_dec(match: re.Match[str]) -> str:
+            rules.append("CURRENCY_MILLION_DECIMAL")
+            return f"{self.decimal_to_vietnamese_words(match.group(1))} triệu đồng"
+
+        text = re.sub(r"\b(\d+[.,]\d+)\s*tr(?:iệu)?\b", _repl_million_dec, text, flags=re.IGNORECASE)
+
         def _repl_million(match: re.Match[str]) -> str:
             rules.append("CURRENCY_MILLION")
             tr_val = int(match.group(1))
@@ -216,7 +414,7 @@ class VietEcomTextNormalizer:
             digits = match.group(1).replace(".", "").replace(",", "")
             return f"{self.number_to_vietnamese_words(int(digits))} đồng"
 
-        text = re.sub(r"\b(\d{1,3}(?:[.,]\d{3})+)\s*(?:đ|vnđ|d)?\b", _repl_vnd, text, flags=re.IGNORECASE)
+        text = re.sub(r"\b(\d{1,3}(?:[.,]\d{3})+)\s*(?:đ|vnđ|vnd|d)?\b", _repl_vnd, text, flags=re.IGNORECASE)
 
         def _repl_k(match: re.Match[str]) -> str:
             rules.append("CURRENCY_THOUSAND_K")
@@ -232,6 +430,20 @@ class VietEcomTextNormalizer:
         return re.sub(r"(?<!\w)(-)?(\d{1,3})\s*%", _repl_pct, text)
 
     def _expand_size_tokens(self, text: str, rules: List[str]) -> str:
+        def _repl_slash_list(match: re.Match[str]) -> str:
+            rules.append("APPAREL_SIZE_LIST")
+            prefix_present = bool(match.group(1))
+            parts = [p.strip().lower() for p in match.group(2).split("/")]
+            spoken = ", ".join(self.SIZE_PHONETIC_MAP.get(p, p) for p in parts)
+            return f"sai {spoken}" if prefix_present else spoken
+
+        text = re.sub(
+            r"\b(size\s+|sz\s+)?((?:xs|s|m|l|xl|2xl|xxl|3xl)(?:\s*/\s*(?:xs|s|m|l|xl|2xl|xxl|3xl))+)\b",
+            _repl_slash_list,
+            text,
+            flags=re.IGNORECASE,
+        )
+
         def _repl(match: re.Match[str]) -> str:
             rules.append("APPAREL_SIZE")
             code = match.group(1).lower()
@@ -251,3 +463,20 @@ class VietEcomTextNormalizer:
                 working = re.sub(pattern, phonetic, working, flags=re.IGNORECASE)
                 rules.append(rule_name)
         return working
+
+    def _expand_standalone_numbers(self, text: str, rules: List[str]) -> str:
+        """Chuan hoa cac so nguyen/so thap phan con sot lai (vi du: '4 sao', '7 ngày', '1,5')."""
+        def _repl_dec(match: re.Match[str]) -> str:
+            rules.append("STANDALONE_DECIMAL")
+            return self.decimal_to_vietnamese_words(match.group(1))
+
+        text = re.sub(r"\b(\d{1,3},\d{1,2})\b", _repl_dec, text)
+
+        def _repl_int(match: re.Match[str]) -> str:
+            val = int(match.group(1))
+            if val > 999_999_999:
+                return match.group(0)
+            rules.append("STANDALONE_INTEGER")
+            return self.number_to_vietnamese_words(val)
+
+        return re.sub(r"\b(\d{1,9})\b", _repl_int, text)

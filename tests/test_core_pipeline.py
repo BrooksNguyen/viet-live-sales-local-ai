@@ -38,10 +38,39 @@ class TestVietEcomTextNormalizer(unittest.TestCase):
         res = self.normalizer.normalize_for_tts(raw)
         self.assertIn("năm trăm gam", res.normalized_text)
         self.assertIn("một phẩy năm ký", res.normalized_text)
-        self.assertIn("ô cốp", res.normalized_text)
+        self.assertIn("ô cốp bốn sao", res.normalized_text)
         self.assertIn("việt gáp", res.normalized_text)
         self.assertIn("một triệu hai trăm năm mươi nghìn đồng", res.normalized_text)
         self.assertIn("ngày hai mươi hai tháng mười hai năm hai nghìn không trăm hai mươi sáu", res.normalized_text)
+
+    def test_ranges_packaging_slashes_and_height_variants(self) -> None:
+        raw = (
+            "Bảng size M/L/XL (48-78kg) cho khách cao 1m7 hoặc 1m05; "
+            "bưởi 275k/thùng (4-5 quả), bảo quản 20-25 độ C giữ 10-14 ngày, đạt OCOP 4*, giao đc ko?"
+        )
+        res = self.normalizer.normalize_for_tts(raw)
+        self.assertIn("sai em, lờ, ích lờ", res.normalized_text)
+        self.assertIn("bốn mươi tám đến bảy mươi tám ký", res.normalized_text)
+        self.assertIn("một mét bảy mươi", res.normalized_text)
+        self.assertIn("một mét lẻ năm", res.normalized_text)
+        self.assertIn("hai trăm bảy mươi lăm nghìn đồng một thùng", res.normalized_text)
+        self.assertIn("bốn đến năm quả", res.normalized_text)
+        self.assertIn("hai mươi đến hai mươi lăm độ xê", res.normalized_text)
+        self.assertIn("mười đến mười bốn ngày", res.normalized_text)
+        self.assertIn("ô cốp bốn sao", res.normalized_text)
+        self.assertIn("giao được không", res.normalized_text)
+        self.assertFalse(any(ch.isdigit() for ch in res.normalized_text), res.normalized_text)
+
+    def test_iso_dates_millions_with_zero_thousands_and_volumes(self) -> None:
+        raw = "Chai mật ong 500ml và can 1,5 lít giá 1.005.000đ (gốc 1.000.500đ) cập nhật 2026-12-01 ship COD"
+        res = self.normalizer.normalize_for_tts(raw)
+        self.assertIn("năm trăm mi li lít", res.normalized_text)
+        self.assertIn("một phẩy năm lít", res.normalized_text)
+        self.assertIn("một triệu không trăm lẻ năm nghìn đồng", res.normalized_text)
+        self.assertIn("một triệu không nghìn năm trăm đồng", res.normalized_text)
+        self.assertIn("ngày một tháng mười hai năm hai nghìn không trăm hai mươi sáu", res.normalized_text)
+        self.assertIn("giao hàng thanh toán khi nhận hàng", res.normalized_text)
+        self.assertFalse(any(ch.isdigit() for ch in res.normalized_text), res.normalized_text)
 
 
 class TestSchemaDrivenFactSlotVerifier(unittest.TestCase):

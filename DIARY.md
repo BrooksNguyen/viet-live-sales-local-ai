@@ -54,3 +54,21 @@ Per [GITHUB_PUSH_RULES.md](./GITHUB_PUSH_RULES.md) (**Rule 6**), `.githooks/pre-
   - `PYTHONPATH=. .venv/bin/python -m src.domain.dataset_builder` → generated 180 benchmark + 1,200 QLoRA samples cleanly.
   - `PYTHONPATH=. .venv/bin/python -m unittest discover -s tests -v` → **Ran 11 tests in 1.000s, OK (0.0% violation rate & 100.0% safe refusal across all 180 benchmark samples)**.
 - **Status:** Committed and pushed to `origin/main` via `.githooks/pre-push` (Rule 4 zero-leakage gate verified).
+
+---
+
+## Step 04 — Upgrade `SchemaDrivenFactSlotVerifier` & Streaming `OllamaLocalSLM`
+- **Timestamp:** `2026-12-23T14:18:00+07:00`
+- **Commit Scope:** `feat(nlp)`
+- **Objective:** Upgrade `SchemaDrivenFactSlotVerifier` to catch full VND, million-shorthand, discount percentage, packaging-unit, and word-budget violations across both domains, and enable NDJSON streaming in `OllamaLocalSLM` to measure true `slm_ttft_ms` and `audio_ready_ms`.
+- **Files Modified:**
+  - `src/nlp/rag_and_verifier.py`:
+    - Extended `VietnameseCommentAnalyzer` to parse single-digit meter heights (`1m7` → `170.0 cm`) and direct `cm` heights (`170cm`).
+    - Extended `_check_prices` and `_contains_price_claim` to repair full VND (`99.000đ` → `sale_price_k`) and million claims (`1,2tr`) alongside `...k`.
+    - Added `_check_discounts` (`-75%` → `-43%` without touching material composition like `Spandex 3%`), `_check_packaging_units` (blocks hallucinated OCOP weights/volumes like `1kg` when locked packaging is `250g`/`500g`), dynamic size-bound refusal phrasing, and `_enforce_word_budget`.
+  - `src/nlp/ollama_slm.py`: Added `SLMGenerationMetrics`, `generate_with_metrics()`, and `parse_ndjson_stream()` supporting Ollama `/api/chat` NDJSON streaming (`stream: True`) for true `ttft_ms` measurement while retaining full backward compatibility with `generate()`.
+  - `src/pipeline/realtime_assistant.py`: Wired `slm_ttft_ms` and `audio_ready_ms` into `PipelineTurnResult.timings_ms`.
+  - `tests/test_core_pipeline.py`: Added `test_full_vnd_million_discount_packaging_and_streaming_parser`.
+- **Verification Executed:**
+  - `PYTHONPATH=. .venv/bin/python -m unittest discover -s tests -v` → **Ran 12 tests in 0.626s, OK (0 errors, 0 failures)**.
+- **Status:** Committed and pushed to `origin/main` via `.githooks/pre-push`.

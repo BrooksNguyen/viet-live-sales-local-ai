@@ -88,19 +88,27 @@ class RealtimeSalesAssistant:
         fallback_reply = SchemaDrivenFactSlotVerifier.build_grounded_reply(event, product, slots)
         rag_ms = round((time.perf_counter() - t0) * 1000.0, 3)
 
-        t1 = time.perf_counter()
-        candidate_reply, slm_backend = self.slm.generate(
+        slm_metrics = self.slm.generate_with_metrics(
             event=event,
             slots=slots,
             profile=self.profile,
             fallback_text=fallback_reply,
             use_ollama=self.use_ollama,
         )
-        slm_ms = round((time.perf_counter() - t1) * 1000.0, 3)
+        candidate_reply = slm_metrics.text
+        slm_backend = slm_metrics.backend
+        slm_ms = slm_metrics.total_ms
+        slm_ttft_ms = slm_metrics.ttft_ms
 
-        verification = SchemaDrivenFactSlotVerifier.verify_and_repair(candidate_reply, slots, fallback_reply)
+        verification = SchemaDrivenFactSlotVerifier.verify_and_repair(
+            candidate_reply,
+            slots,
+            fallback_reply,
+            max_words=domain_cfg.max_reply_words + 12,
+        )
         norm = self.normalizer.normalize_for_tts(verification.verified_text)
         tts_res = self.tts.synthesize(norm.normalized_text, output_stem=output_stem)
+        audio_ready_ms = round((time.perf_counter() - t_total) * 1000.0, 3)
         ls_res = self.lipsync.render(tts_res.wav_path or "", output_stem=output_stem) if tts_res.wav_path else None
 
         total_ms = round((time.perf_counter() - t_total) * 1000.0, 3)
@@ -119,10 +127,12 @@ class RealtimeSalesAssistant:
             lipsync=asdict(ls_res) if ls_res else {},
             timings_ms={
                 "rag_lock_ms": rag_ms,
+                "slm_ttft_ms": slm_ttft_ms,
                 "slm_ms": slm_ms,
                 "verifier_ms": verification.latency_ms,
                 "normalizer_ms": norm.latency_ms,
                 "tts_ms": tts_res.compute_ms,
+                "audio_ready_ms": audio_ready_ms,
                 "lipsync_ms": ls_res.compute_ms if ls_res else 0.0,
                 "total_ms": total_ms,
             },

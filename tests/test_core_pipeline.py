@@ -133,6 +133,56 @@ class TestSchemaDrivenFactSlotVerifier(unittest.TestCase):
         self.assertTrue(ver.safe_refusal_triggered)
         self.assertIn("hết hạn cập nhật", ver.verified_text)
 
+    def test_full_vnd_million_discount_packaging_and_streaming_parser(self) -> None:
+        import time
+        from src.nlp.ollama_slm import OllamaLocalSLM
+
+        # 1) Full VND + discount % repair + single-digit height '1m7'
+        comment = "Shop ơi mình cao 1m7 nặng 65kg mặc áo polo sz gì?"
+        event = VietnameseCommentAnalyzer.analyze(comment, self.fashion_cfg)
+        self.assertEqual(event.extracted_height_cm, 170.0)
+        product = VietnameseCommentAnalyzer.select_product(comment, self.fashion_products, self.fashion_cfg.default_product_id)
+        slots = SchemaDrivenFactSlotVerifier.lock_facts(event, product, reference_date=self.today)
+        fallback = SchemaDrivenFactSlotVerifier.build_grounded_reply(event, product, slots)
+        ver = SchemaDrivenFactSlotVerifier.verify_and_repair(
+            "Dạ anh chọn size M, áo đang giảm -75% chỉ còn 99.000đ hoặc combo 1,2tr ạ!",
+            slots,
+            fallback,
+        )
+        self.assertTrue(ver.was_repaired)
+        self.assertIn("size L", ver.verified_text)
+        self.assertIn("-43%", ver.verified_text)
+        self.assertNotIn("99.000", ver.verified_text)
+        self.assertNotIn("1,2tr", ver.verified_text)
+
+        # 2) Packaging mismatch & uncertified OCOP hallucination block
+        mit_comment = "Mít sấy Cẩm Mỹ đóng gói sao và có OCOP ko?"
+        mit_event = VietnameseCommentAnalyzer.analyze(mit_comment, self.ocop_cfg)
+        mit_prod = VietnameseCommentAnalyzer.select_product(mit_comment, self.ocop_products, self.ocop_cfg.default_product_id)
+        mit_slots = SchemaDrivenFactSlotVerifier.lock_facts(mit_event, mit_prod, reference_date=self.today)
+        mit_fallback = SchemaDrivenFactSlotVerifier.build_grounded_reply(mit_event, mit_prod, mit_slots)
+        ver_pkg = SchemaDrivenFactSlotVerifier.verify_and_repair(
+            "Dạ mít sấy Cẩm Mỹ túi 1kg giá 85k ạ.",
+            mit_slots,
+            mit_fallback,
+        )
+        self.assertTrue(ver_pkg.was_repaired)
+        self.assertIn("250g", ver_pkg.verified_text)
+
+        # 3) Ollama NDJSON streaming parser TTFT & token accumulation
+        t0 = time.perf_counter()
+        fake_stream = [
+            b'{"message":{"role":"assistant","content":"D\\u1ea1 m\\u1eabu "},"done":false}\n',
+            b'{"message":{"role":"assistant","content":"Polo gi\\u00e1 149k \\u1ea1."},"done":true,"eval_count":7}\n',
+        ]
+        metrics = OllamaLocalSLM.parse_ndjson_stream(fake_stream, "qwen2.5:3b", t0)
+        self.assertIsNotNone(metrics)
+        assert metrics is not None
+        self.assertEqual(metrics.text, "Dạ mẫu Polo giá 149k ạ.")
+        self.assertEqual(metrics.backend, "OLLAMA:qwen2.5:3b")
+        self.assertEqual(metrics.eval_tokens, 7)
+        self.assertLessEqual(metrics.ttft_ms, metrics.total_ms)
+
 
 class TestEndToEndAndMetrics(unittest.TestCase):
     def test_pipeline_both_domains_generates_wav(self) -> None:

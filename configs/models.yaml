@@ -1,0 +1,52 @@
+golden_stack:
+  slm:
+    - id: "Qwen/Qwen2.5-3B-Instruct"
+      ollama_tag: "qwen2.5:3b"
+      quantization: "Q4_K_M"
+      profile: "standard_6gb"
+    - id: "sail/Sailor2-1B-Chat"
+      ollama_tag: "sailor2:1b"
+      quantization: "Q4_K_M"
+      profile: "lite_4gb"
+  tts:
+    - id: "rhasspy/piper-voices"
+      voice: "vi_VN-vais1000-medium"
+      device: "cpu"
+      runtime: "onnx"
+    - id: "facebook/mms-tts-vie"
+      device: "cpu"
+      runtime: "transformers_vits"
+  lipsync:
+    - id: "Rudrabha/Wav2Lip"
+      variant: "wav2lip_96.onnx"
+      target_fps: 25
+      runtime: "onnxruntime-gpu"
+  face_preprocess:
+    - id: "mediapipe-face-landmarker"
+      device: "cpu"
+
+benchmark_optional:
+  tts:
+    - id: "pnnbao-ump/VieNeu-TTS"
+      note: "Chay CPU ONNX/GGUF (0 VRAM, RTF ~0.22-0.62) hoac GPU rieng (3-4 GB VRAM)."
+  lipsync:
+    - id: "Rudrabha/Wav2Lip"
+      variant: "wav2lip_256.onnx"
+      note: "Chi dung doi chung neu may >= 6-8 GB VRAM."
+
+colab_only:
+  train:
+    - id: "unsloth/Qwen2.5-3B-Instruct-bnb-4bit"
+      notebook: "notebooks/train_qlora_export_gguf.ipynb"
+  wer_eval:
+    - id: "vinai/PhoWhisper-medium"
+      notebook: "notebooks/eval_tts_wer_phowhisper.ipynb"
+  appendix_only:
+    - id: "capleaf/viXTTS"
+      note: "Chay Colab Python 3.10 rieng de tranh xung dot Python 3.12."
+    - id: "hynt/F5-TTS-Vietnamese-ViVoice"
+      note: "Chi thu san 1-2 file .wav intro offline."
+    - id: "vilm/vinallama-2.7b-chat"
+      note: "Mo rong phu luc neu du thoi gian."
+    - id: "SeaLLMs/SeaLLMs-v3-1.5B-Chat"
+      note: "Mo rong phu luc neu du thoi gian."

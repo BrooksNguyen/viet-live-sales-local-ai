@@ -1,0 +1,7 @@
+domain_id: "fashion"
+display_name: "Thời trang mẫu (Áo Polo)"
+assistant_name: "Trợ lý Thời trang"
+knowledge_base_path: "data/knowledge_base/products_fashion.json"
+default_product_id: "polo_bamboo_001"
+handoff_message: "Anh/chị vui lòng nhắn tin trực tiếp để nhân viên tư vấn chi tiết hơn ạ."
+max_reply_words: 32

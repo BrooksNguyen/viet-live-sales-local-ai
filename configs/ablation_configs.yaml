@@ -1,0 +1,24 @@
+# 3 bang Single-Factor Ablation (moi bang chi thay doi 1 yeu to tai mot thoi diem)
+slm_ablation:
+  description: "Danh gia SLM va tac dong cua FactSlotVerifier (giu co dinh tap test)"
+  runs:
+    - { id: "SLM_SAILOR1B_NO_VERIFIER", model_tag: "sailor2:1b", verifier_enabled: false }
+    - { id: "SLM_SAILOR1B_VERIFIER", model_tag: "sailor2:1b", verifier_enabled: true }
+    - { id: "SLM_QWEN3B_NO_VERIFIER", model_tag: "qwen2.5:3b", verifier_enabled: false }
+    - { id: "SLM_QWEN3B_VERIFIER", model_tag: "qwen2.5:3b", verifier_enabled: true }
+    - { id: "SLM_QWEN3B_QLORA_VERIFIER", model_tag: "qwen2.5-live-sales:latest", verifier_enabled: true }
+
+tts_ablation:
+  description: "Danh gia TTS va tac dong cua VietEcomTextNormalizer (cham WER bang PhoWhisper)"
+  runs:
+    - { id: "TTS_PIPER_RAW", engine: "piper", normalizer_enabled: false }
+    - { id: "TTS_PIPER_NORM", engine: "piper", normalizer_enabled: true }
+    - { id: "TTS_MMS_NORM", engine: "mms", normalizer_enabled: true }
+    - { id: "TTS_VIENEU_NORM", engine: "vieneu", normalizer_enabled: true }
+
+lipsync_ablation:
+  description: "Danh gia dong bo khau hinh 2D tren cung 01 video nhan vat mau"
+  runs:
+    - { id: "LS_OPENCV_VISEME", mode: "opencv_viseme_fallback", roi_size: 256, cached_roi: true }
+    - { id: "LS_WAV2LIP96_CACHED", mode: "wav2lip_onnx", roi_size: 96, cached_roi: true }
+    - { id: "LS_WAV2LIP256_CACHED", mode: "wav2lip_onnx", roi_size: 256, cached_roi: true }

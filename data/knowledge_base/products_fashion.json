@@ -1,0 +1,29 @@
+[
+  {
+    "product_id": "polo_bamboo_001",
+    "domain": "fashion",
+    "name": "Áo Polo Bamboo Co Giãn",
+    "keywords": ["áo", "polo", "bamboo", "size", "sz", "mặc", "vải"],
+    "original_price_vnd": 260000,
+    "sale_price_vnd": 149000,
+    "discount_percent": 43,
+    "unit": "chiếc",
+    "packaging": "Túi zip tiêu chuẩn",
+    "origin": "Việt Nam (dữ liệu mẫu)",
+    "certifications": [],
+    "material": "Vải sợi tre (Bamboo) thoáng mát, ít nhăn",
+    "storage_guide": "Giặt nước lạnh, phơi nơi thoáng mát",
+    "policy": "Miễn phí vận chuyển (freeship), hỗ trợ đổi size trong 7 ngày",
+    "size_rules": [
+      { "size": "M", "min_weight_kg": 48, "max_weight_kg": 59, "min_height_cm": 150, "max_height_cm": 168 },
+      { "size": "L", "min_weight_kg": 60, "max_weight_kg": 68, "min_height_cm": 160, "max_height_cm": 175 },
+      { "size": "XL", "min_weight_kg": 69, "max_weight_kg": 78, "min_height_cm": 168, "max_height_cm": 185 }
+    ],
+    "updated_at": "2026-12-01",
+    "valid_until": "2027-06-30",
+    "is_sample_data": true,
+    "faq": {
+      "xù lông": "Vải Bamboo dệt mịn, hạn chế xù lông khi giặt đúng hướng dẫn."
+    }
+  }
+]

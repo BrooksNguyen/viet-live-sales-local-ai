@@ -1,0 +1,7 @@
+domain_id: "dongnai_ocop"
+display_name: "Nông sản / OCOP Đồng Nai (dữ liệu mẫu)"
+assistant_name: "Trợ lý OCOP Đồng Nai"
+knowledge_base_path: "data/knowledge_base/products_dongnai_ocop.json"
+default_product_id: "dn_buoi_tan_trieu_001"
+handoff_message: "Thông tin này chưa có dữ liệu cập nhật mới trong hệ thống. Anh/chị nhắn tin để nhân viên phụ trách xác nhận chính xác ạ."
+max_reply_words: 36

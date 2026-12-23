@@ -1,0 +1,169 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+cd "$REPO_ROOT"
+
+if [ -x "$REPO_ROOT/.venv/bin/python" ]; then
+  PYTHON_BIN="$REPO_ROOT/.venv/bin/python"
+else
+  PYTHON_BIN="python3"
+fi
+
+echo "================================================================"
+echo "[PRE-PUSH GATE] Running GitHub Push Rules verification..."
+echo "Using Python: $PYTHON_BIN"
+echo "================================================================"
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+  if [ "$local_sha" = "0000000000000000000000000000000000000000" ]; then
+    continue
+  fi
+
+  if [ "$remote_sha" = "0000000000000000000000000000000000000000" ]; then
+    RANGE="$local_sha"
+    CHANGED_FILES="$(git ls-tree -r --name-only "$local_sha")"
+    COMMIT_LIST="$(git rev-list "$local_sha")"
+  else
+    RANGE="$remote_sha..$local_sha"
+    CHANGED_FILES="$(git diff --name-only "$RANGE")"
+    COMMIT_LIST="$(git rev-list "$RANGE")"
+  fi
+
+  # Rule 1: Conventional Commit format check
+  echo "[1/6] Checking Conventional Commit messages..."
+  for c in $COMMIT_LIST; do
+    SUBJECT="$(git log -n 1 --format=%s "$c")"
+    if ! echo "$SUBJECT" | grep -Eq '^(feat|fix|data|eval|docs|test|chore|refactor)(\([a-z0-9_/-]+\))?: .+'; then
+      echo "❌ PUSH BLOCKED (Rule 1): Commit $c message does not follow Conventional Commits:"
+      echo "   '$SUBJECT'"
+      exit 1
+    fi
+  done
+
+  # Rule 6: DIARY.md must be updated in the pushed commits
+  echo "[2/6] Checking DIARY.md synchronization..."
+  if ! echo "$CHANGED_FILES" | grep -qx "DIARY.md"; then
+    echo "❌ PUSH BLOCKED (Rule 6): DIARY.md was not updated in this push range ($RANGE)."
+    echo "   Update DIARY.md before pushing to GitHub."
+    exit 1
+  fi
+done
+
+# Rule 2: Zero large binaries or forbidden weight extensions tracked in HEAD
+echo "[3/6] Checking tracked files for forbidden binaries and >5MB files..."
+"$PYTHON_BIN" - <<'PY'
+import subprocess
+import sys
+from pathlib import Path
+
+FORBIDDEN_SUFFIXES = {
+    ".gguf", ".onnx", ".pt", ".pth", ".bin", ".safetensors",
+    ".npz", ".wav", ".mp4", ".pyc",
+}
+FORBIDDEN_NAMES = {".DS_Store", "Thumbs.db"}
+MAX_BYTES = 5 * 1024 * 1024
+
+tracked = subprocess.check_output(["git", "ls-files"], text=True).splitlines()
+errors = []
+for rel in tracked:
+    p = Path(rel)
+    if not p.exists():
+        continue
+    if p.name in FORBIDDEN_NAMES or p.suffix.lower() in FORBIDDEN_SUFFIXES:
+        errors.append(f"Forbidden binary/cache tracked: {rel}")
+    elif p.stat().st_size > MAX_BYTES:
+        mb = p.stat().st_size / (1024 * 1024)
+        errors.append(f"File exceeds 5 MB limit ({mb:.2f} MB): {rel}")
+
+if errors:
+    for err in errors:
+        print(f"❌ PUSH BLOCKED (Rule 2): {err}", file=sys.stderr)
+    sys.exit(1)
+PY
+
+# Rule 3: Python bytecode compile + JSON/JSONL/YAML syntax verification
+echo "[4/6] Compiling Python files and validating JSON/JSONL/YAML schemas..."
+"$PYTHON_BIN" - <<'PY'
+import json
+import py_compile
+import subprocess
+import sys
+from pathlib import Path
+
+try:
+    import yaml
+except ImportError:
+    yaml = None
+
+tracked = subprocess.check_output(["git", "ls-files"], text=True).splitlines()
+for rel in tracked:
+    p = Path(rel)
+    if not p.exists():
+        continue
+    if p.suffix == ".py":
+        py_compile.compile(str(p), doraise=True)
+    elif p.suffix == ".json":
+        with p.open("r", encoding="utf-8") as f:
+            json.load(f)
+    elif p.suffix == ".jsonl":
+        with p.open("r", encoding="utf-8") as f:
+            for idx, line in enumerate(f, 1):
+                if line.strip():
+                    json.loads(line)
+    elif p.suffix in {".yaml", ".yml"} and yaml is not None and not rel.startswith(".github/"):
+        with p.open("r", encoding="utf-8") as f:
+            data = yaml.safe_load(f)
+            if not isinstance(data, dict):
+                raise ValueError(f"YAML root must be a mapping: {rel}")
+PY
+
+# Rule 4: Zero train/test leakage check
+echo "[5/6] Checking zero train/test data leakage..."
+"$PYTHON_BIN" - <<'PY'
+import json
+import re
+import sys
+from pathlib import Path
+
+def norm(s: str) -> str:
+    return " ".join(re.sub(r"\s+", " ", s.lower().strip()).split())
+
+test_comments = set()
+for name in ("test_benchmark_sample.jsonl", "test_benchmark.jsonl"):
+    p = Path("data/processed") / name
+    if p.exists():
+        with p.open("r", encoding="utf-8") as f:
+            for line in f:
+                if line.strip():
+                    obj = json.loads(line)
+                    if "comment" in obj:
+                        test_comments.add(norm(str(obj["comment"])))
+
+train_path = Path("data/processed/viet_live_sales.jsonl")
+if train_path.exists() and test_comments:
+    leaks = []
+    with train_path.open("r", encoding="utf-8") as f:
+        for idx, line in enumerate(f, 1):
+            if not line.strip():
+                continue
+            obj = json.loads(line)
+            raw_comment = str(obj.get("comment", ""))
+            prompt_text = str(obj.get("prompt", ""))
+            if raw_comment and norm(raw_comment) in test_comments:
+                leaks.append((idx, raw_comment))
+            else:
+                for tc in test_comments:
+                    if tc and tc in norm(prompt_text):
+                        leaks.append((idx, tc))
+                        break
+    if leaks:
+        print(f"❌ PUSH BLOCKED (Rule 4): Train/Test leakage detected ({len(leaks)} overlaps)! First: {leaks[0]}", file=sys.stderr)
+        sys.exit(1)
+PY
+
+# Rule 5: Run full unit & integration test suite
+echo "[6/6] Running unit & integration test suite..."
+PYTHONPATH=. "$PYTHON_BIN" -m unittest discover -s tests -v
+
+echo "✅ [PRE-PUSH GATE] All 6 GitHub Push Rules passed! Proceeding with push."

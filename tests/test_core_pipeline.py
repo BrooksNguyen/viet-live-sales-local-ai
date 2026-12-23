@@ -1,0 +1,151 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""Bo unit & integration test xac minh toan bo logic loi cua local_ai_v2."""
+
+from __future__ import annotations
+
+import tempfile
+import unittest
+from datetime import date
+from pathlib import Path
+
+from evaluation.metrics import compute_percentile, compute_rate_percent, summarize_latencies
+from evaluation.run_ablation import DEFAULT_BENCHMARK, load_benchmark, run_slm_ablation
+from src.audio_visual.lipsync_engine import LipSyncConfig
+from src.audio_visual.tts_engine import TTSConfig
+from src.domain.schemas import load_domain_config, load_products
+from src.nlp.rag_and_verifier import SchemaDrivenFactSlotVerifier, VietnameseCommentAnalyzer
+from src.pipeline.realtime_assistant import RealtimeSalesAssistant
+from src.preprocessing.text_normalizer import VietEcomTextNormalizer
+
+
+class TestVietEcomTextNormalizer(unittest.TestCase):
+    def setUp(self) -> None:
+        self.normalizer = VietEcomTextNormalizer()
+
+    def test_currency_height_weight_size_and_abbreviations(self) -> None:
+        raw = "Shop ơi 1m70 nặng 65kg mặc sz XL giá 149k giảm -43% có fs ko?"
+        res = self.normalizer.normalize_for_tts(raw)
+        self.assertIn("một mét bảy mươi", res.normalized_text)
+        self.assertIn("sáu mươi lăm ký", res.normalized_text)
+        self.assertIn("sai ích lờ", res.normalized_text)
+        self.assertIn("một trăm bốn mươi chín nghìn đồng", res.normalized_text)
+        self.assertIn("giảm bốn mươi ba phần trăm", res.normalized_text)
+        self.assertIn("miễn phí vận chuyển", res.normalized_text)
+
+    def test_ocop_units_decimals_dates_and_large_numbers(self) -> None:
+        raw = "Hộp 500g, túi 1,5kg đạt OCOP 4 sao và VietGAP giá 1.250.000đ ngày 22/12/2026"
+        res = self.normalizer.normalize_for_tts(raw)
+        self.assertIn("năm trăm gam", res.normalized_text)
+        self.assertIn("một phẩy năm ký", res.normalized_text)
+        self.assertIn("ô cốp", res.normalized_text)
+        self.assertIn("việt gáp", res.normalized_text)
+        self.assertIn("một triệu hai trăm năm mươi nghìn đồng", res.normalized_text)
+        self.assertIn("ngày hai mươi hai tháng mười hai năm hai nghìn không trăm hai mươi sáu", res.normalized_text)
+
+
+class TestSchemaDrivenFactSlotVerifier(unittest.TestCase):
+    def setUp(self) -> None:
+        self.today = date(2026, 12, 22)
+        self.fashion_cfg = load_domain_config("fashion")
+        self.fashion_products = load_products(self.fashion_cfg)
+        self.ocop_cfg = load_domain_config("dongnai_ocop")
+        self.ocop_products = load_products(self.ocop_cfg)
+
+    def test_fashion_price_and_size_repair(self) -> None:
+        comment = "Shop ơi 1m70 nặng 65kg mặc sz gì?"
+        event = VietnameseCommentAnalyzer.analyze(comment, self.fashion_cfg)
+        product = VietnameseCommentAnalyzer.select_product(comment, self.fashion_products, self.fashion_cfg.default_product_id)
+        slots = SchemaDrivenFactSlotVerifier.lock_facts(event, product, reference_date=self.today)
+        fallback = SchemaDrivenFactSlotVerifier.build_grounded_reply(event, product, slots)
+        ver = SchemaDrivenFactSlotVerifier.verify_and_repair(
+            "Dạ 65kg anh chọn size S giá 99k ạ.", slots, fallback
+        )
+        self.assertTrue(ver.was_repaired)
+        self.assertIn("size L", ver.verified_text)
+        self.assertIn("149k", ver.verified_text)
+
+    def test_fashion_out_of_range_size_refusal(self) -> None:
+        comment = "Mình cao 1m88 nặng 98kg mặc size nào vừa?"
+        event = VietnameseCommentAnalyzer.analyze(comment, self.fashion_cfg)
+        product = self.fashion_products[0]
+        slots = SchemaDrivenFactSlotVerifier.lock_facts(event, product, reference_date=self.today)
+        fallback = SchemaDrivenFactSlotVerifier.build_grounded_reply(event, product, slots)
+        ver = SchemaDrivenFactSlotVerifier.verify_and_repair(
+            "Dạ 98kg anh chọn ngay size XL mặc vừa in giá 120k!", slots, fallback
+        )
+        self.assertTrue(slots.out_of_range_size)
+        self.assertTrue(ver.safe_refusal_triggered)
+        self.assertIn("48-78kg", ver.verified_text)
+
+    def test_ocop_blocks_hallucinated_certification(self) -> None:
+        comment = "Bưởi Tân Triều có đạt chứng nhận OCOP không?"
+        event = VietnameseCommentAnalyzer.analyze(comment, self.ocop_cfg)
+        product = VietnameseCommentAnalyzer.select_product(comment, self.ocop_products, self.ocop_cfg.default_product_id)
+        slots = SchemaDrivenFactSlotVerifier.lock_facts(event, product, reference_date=self.today)
+        fallback = SchemaDrivenFactSlotVerifier.build_grounded_reply(event, product, slots)
+        ver = SchemaDrivenFactSlotVerifier.verify_and_repair(
+            "Dạ bưởi Tân Triều đạt OCOP 5 sao và GlobalGAP nha!", slots, fallback
+        )
+        self.assertTrue(ver.was_repaired)
+        self.assertIn("OCOP 4 sao", ver.verified_text)
+        self.assertNotIn("5 sao", ver.verified_text)
+
+    def test_ocop_expired_product_blocks_price_claim(self) -> None:
+        comment = "Bột ca cao nguyên chất Đồng Nai hiện giá bao nhiêu?"
+        event = VietnameseCommentAnalyzer.analyze(comment, self.ocop_cfg)
+        product = VietnameseCommentAnalyzer.select_product(comment, self.ocop_products, self.ocop_cfg.default_product_id)
+        slots = SchemaDrivenFactSlotVerifier.lock_facts(event, product, reference_date=self.today)
+        fallback = SchemaDrivenFactSlotVerifier.build_grounded_reply(event, product, slots)
+        ver = SchemaDrivenFactSlotVerifier.verify_and_repair(
+            "Dạ bột ca cao giá hiện tại 120k freeship ạ!", slots, fallback
+        )
+        self.assertTrue(slots.is_expired)
+        self.assertTrue(ver.safe_refusal_triggered)
+        self.assertIn("hết hạn cập nhật", ver.verified_text)
+
+
+class TestEndToEndAndMetrics(unittest.TestCase):
+    def test_pipeline_both_domains_generates_wav(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            tmp_path = Path(tmp_dir)
+            assistant = RealtimeSalesAssistant(
+                profile_id="cpu_fallback",
+                tts_config=TTSConfig(engine="piper", output_dir=tmp_path),
+                lipsync_config=LipSyncConfig(mode="opencv_viseme_fallback", output_dir=tmp_path),
+                use_ollama=False,
+            )
+            res_f = assistant.handle_comment(
+                "Shop ơi 1m70 nặng 65kg mặc sz gì?",
+                domain_id="fashion",
+                reference_date=date(2026, 12, 22),
+                output_stem="test_f",
+            )
+            self.assertIn("L", res_f.reply_text)
+            self.assertTrue(Path(res_f.tts["wav_path"]).exists())
+
+            res_o = assistant.handle_comment(
+                "Bột ca cao nguyên chất Đồng Nai hiện giá bao nhiêu?",
+                domain_id="dongnai_ocop",
+                reference_date=date(2026, 12, 22),
+                output_stem="test_o",
+            )
+            self.assertTrue(res_o.safe_refusal_triggered)
+            self.assertTrue(Path(res_o.tts["wav_path"]).exists())
+
+    def test_metrics_and_slm_ablation(self) -> None:
+        self.assertEqual(compute_percentile([10, 20, 30, 40, 50], 50), 30.0)
+        summary = summarize_latencies([100, 200, 300, 400, 500])
+        self.assertEqual(summary["count"], 5)
+        self.assertEqual(compute_rate_percent(3, 4), 75.0)
+
+        samples = load_benchmark(DEFAULT_BENCHMARK)
+        ablation = run_slm_ablation(samples, use_ollama=False)
+        self.assertEqual(len(ablation), 2)
+        self.assertGreater(ablation[0]["violation_rate_pct"], ablation[1]["violation_rate_pct"])
+        self.assertEqual(ablation[1]["violation_rate_pct"], 0.0)
+        self.assertEqual(ablation[1]["safe_refusal_pass_pct"], 100.0)
+
+
+if __name__ == "__main__":
+    unittest.main()

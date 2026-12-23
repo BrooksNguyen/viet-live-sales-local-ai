@@ -1,0 +1,57 @@
+# Ho so phan cung thuc te (da tinh overhead Windows/DWM + CUDA ~1.1-2.1 GB)
+profiles:
+  lite_4gb:
+    description: "Laptop GPU 4 GB VRAM (GTX 1650 / RTX 2050 / RTX 3050 4GB)"
+    slm_model: "sail/Sailor2-1B-Chat"
+    ollama_tag: "sailor2:1b"
+    slm_num_ctx: 2048
+    slm_num_predict: 64
+    tts_engine: "piper"
+    tts_device: "cpu"
+    lipsync_mode: "wav2lip_onnx"
+    lipsync_roi_size: 96
+    lipsync_batch_size: 4
+    onnx_gpu_mem_limit_mb: 1024
+    estimated_total_vram_gb: 3.3
+
+  standard_6gb:
+    description: "Laptop/PC GPU 6-8 GB VRAM (RTX 3060 Laptop / RTX 4050 / RTX 4060)"
+    slm_model: "Qwen/Qwen2.5-3B-Instruct"
+    ollama_tag: "qwen2.5:3b"
+    slm_num_ctx: 2048
+    slm_num_predict: 64
+    tts_engine: "piper"
+    tts_device: "cpu"
+    lipsync_mode: "wav2lip_onnx"
+    lipsync_roi_size: 96
+    lipsync_batch_size: 8
+    onnx_gpu_mem_limit_mb: 1536
+    estimated_total_vram_gb: 4.8
+
+  cpu_fallback:
+    description: "May chi co iGPU / khong co card NVIDIA roi (kiem thu logic CPU)"
+    slm_model: "sail/Sailor2-1B-Chat"
+    ollama_tag: "sailor2:1b"
+    slm_num_ctx: 1536
+    slm_num_predict: 56
+    tts_engine: "piper"
+    tts_device: "cpu"
+    lipsync_mode: "opencv_viseme_fallback"
+    lipsync_roi_size: 256
+    lipsync_batch_size: 1
+    onnx_gpu_mem_limit_mb: 0
+    estimated_total_vram_gb: 0.0
+
+  cloud_gpu_hourly:
+    description: "Thue GPU theo gio (Vast.ai / RunPod / Colab Pay-As-You-Go / VN Cloud GPU)"
+    slm_model: "Qwen/Qwen2.5-3B-Instruct"
+    ollama_tag: "qwen2.5:3b"
+    slm_num_ctx: 4096
+    slm_num_predict: 72
+    tts_engine: "piper"
+    tts_device: "cpu"
+    lipsync_mode: "wav2lip_onnx"
+    lipsync_roi_size: 256
+    lipsync_batch_size: 8
+    onnx_gpu_mem_limit_mb: 3072
+    estimated_total_vram_gb: 6.5

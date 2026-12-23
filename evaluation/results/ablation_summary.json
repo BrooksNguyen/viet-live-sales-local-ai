@@ -1,0 +1,32 @@
+{
+  "benchmark_file": "D:\\Sources\\SCM-AI\\VNPTAI.GCN.GTM\\intern\\nguyenphucbach\\local_ai_v2\\data\\processed\\test_benchmark_sample.jsonl",
+  "samples_count": 12,
+  "reference_date": "2026-12-22",
+  "system_resources": {
+    "ram_used_mb": null,
+    "vram_used_mb": null,
+    "vram_total_mb": null
+  },
+  "slm_ablation": [
+    {
+      "config_id": "SLM_BAD_REPLY_STRESS_VERIFIER_OFF",
+      "model_tag": "stress_test_fixture",
+      "verifier_enabled": false,
+      "samples": 12,
+      "violation_rate_pct": 91.67,
+      "safe_refusal_pass_pct": 0.0,
+      "median_ms": 0.0,
+      "p95_ms": 0.001
+    },
+    {
+      "config_id": "SLM_BAD_REPLY_STRESS_VERIFIER_ON",
+      "model_tag": "stress_test_fixture",
+      "verifier_enabled": true,
+      "samples": 12,
+      "violation_rate_pct": 0.0,
+      "safe_refusal_pass_pct": 100.0,
+      "median_ms": 0.021,
+      "p95_ms": 0.027
+    }
+  ]
+}

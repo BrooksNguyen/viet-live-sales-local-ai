@@ -1,0 +1,14 @@
+# ==============================================================================
+# Colab / Kaggle Evaluation & Training Stack (Linux + T4/P100/RTX 3090)
+# Dung rieng cho train QLoRA, xuat GGUF va cham WER bang PhoWhisper-medium.
+# ==============================================================================
+unsloth
+peft>=0.11.0
+trl>=0.9.4
+datasets>=2.20.0
+transformers>=4.43.0
+accelerate>=0.32.0
+jiwer>=3.0.4
+soundfile>=0.12.1
+librosa>=0.10.2
+torch>=2.3.0

@@ -1,0 +1,69 @@
+[
+  {
+    "product_id": "dn_buoi_tan_trieu_001",
+    "domain": "dongnai_ocop",
+    "name": "Bưởi đường lá cam Tân Triều (mẫu)",
+    "keywords": ["bưởi", "tân triều", "buoi", "trái cây", "đặc sản"],
+    "original_price_vnd": 300000,
+    "sale_price_vnd": 275000,
+    "discount_percent": 8,
+    "unit": "thùng",
+    "packaging": "Thùng 5kg (khoảng 4-5 quả)",
+    "origin": "Tân Triều, Đồng Nai (hồ sơ mẫu minh họa)",
+    "certifications": ["OCOP 4 sao", "VietGAP"],
+    "material": "Nông sản tươi thu hoạch theo mùa",
+    "storage_guide": "Bảo quản nơi khô thoáng 20-25 độ C, giữ được khoảng 10-14 ngày",
+    "policy": "Thông tin giá mang tính mẫu thử nghiệm; chưa tích hợp tồn kho và thanh toán thật",
+    "size_rules": [],
+    "updated_at": "2026-12-01",
+    "valid_until": "2027-06-30",
+    "is_sample_data": true,
+    "faq": {
+      "mùa vụ": "Dữ liệu mẫu ghi nhận thu hoạch quanh năm, sản lượng cao dịp cuối năm."
+    }
+  },
+  {
+    "product_id": "dn_hat_dieu_002",
+    "domain": "dongnai_ocop",
+    "name": "Hạt điều rang muối vỏ lụa Đồng Nai (mẫu)",
+    "keywords": ["hạt điều", "điều", "rang muối", "hat dieu"],
+    "original_price_vnd": 185000,
+    "sale_price_vnd": 165000,
+    "discount_percent": 11,
+    "unit": "hộp",
+    "packaging": "Hộp 500g hút chân không",
+    "origin": "Đồng Nai (hồ sơ mẫu minh họa)",
+    "certifications": ["OCOP 3 sao"],
+    "material": "Hạt điều rang muối nguyên hạt còn vỏ lụa",
+    "storage_guide": "Đậy kín nắp sau khi mở, tránh ánh nắng trực tiếp",
+    "policy": "Dữ liệu mẫu phục vụ thử nghiệm khóa luận",
+    "size_rules": [],
+    "updated_at": "2026-12-01",
+    "valid_until": "2027-06-30",
+    "is_sample_data": true,
+    "faq": {
+      "hạn sử dụng": "12 tháng kể từ ngày sản xuất ghi trên bao bì mẫu."
+    }
+  },
+  {
+    "product_id": "dn_cacao_expired_003",
+    "domain": "dongnai_ocop",
+    "name": "Bột ca cao nguyên chất Đồng Nai (mẫu đã hết hạn giá)",
+    "keywords": ["ca cao", "cacao", "bột ca cao"],
+    "original_price_vnd": 140000,
+    "sale_price_vnd": 120000,
+    "discount_percent": 14,
+    "unit": "hộp",
+    "packaging": "Hộp 250g",
+    "origin": "Đồng Nai (hồ sơ mẫu minh họa)",
+    "certifications": ["OCOP 3 sao"],
+    "material": "Bột ca cao nguyên chất không đường",
+    "storage_guide": "Bảo quản nơi khô ráo, kín khí",
+    "policy": "Hồ sơ mẫu cố ý đặt valid_until quá hạn để kiểm thử cơ chế từ chối an toàn",
+    "size_rules": [],
+    "updated_at": "2026-08-01",
+    "valid_until": "2026-10-01",
+    "is_sample_data": true,
+    "faq": {}
+  }
+]

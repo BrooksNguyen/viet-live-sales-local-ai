@@ -1,0 +1,36 @@
+# Python virtual environments & caches
+.venv/
+venv/
+ENV/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# OS & Editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Model weights & large binary assets (NEVER push to GitHub)
+weights/**/*.gguf
+weights/**/*.onnx
+weights/**/*.onnx.json
+weights/**/*.pt
+weights/**/*.pth
+weights/**/*.bin
+weights/**/*.safetensors
+!weights/**/.gitkeep
+
+# Runtime temporary audio/video outputs & large avatar binaries
+tmp_outputs/
+evaluation/results/tts_wavs/
+evaluation/results/ls_tmp/
+data/avatar_assets/*.mp4
+data/avatar_assets/*.npz
+data/avatar_assets/*.wav
+!data/avatar_assets/.gitkeep
+*.raw.mp4

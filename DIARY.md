@@ -94,3 +94,22 @@ Per [GITHUB_PUSH_RULES.md](./GITHUB_PUSH_RULES.md) (**Rule 6**), `.githooks/pre-
   - `PYTHONPATH=. .venv/bin/python -m src.audio_visual.preprocess_face_roi --video data/avatar_assets/sample_avatar.mp4 --out data/avatar_assets/mouth_roi_256.npz --generate-if-missing` → cached 75 frames at 25.0 FPS (`data/avatar_assets/*.mp4` & `*.npz` remain git-ignored).
   - `PYTHONPATH=. .venv/bin/python -m unittest discover -s tests -v` → **Ran 13 tests in 25.705s, OK (0 errors, 0 failures)**.
 - **Status:** Committed and pushed to `origin/main` via `.githooks/pre-push`.
+
+---
+
+## Step 06 — Upgrade `FastAPI + WebSocket + HTML5` Idle-Loop & Two-Stage A/V Demo UI
+- **Timestamp:** `2026-12-23T14:27:00+07:00`
+- **Commit Scope:** `feat(ui)`
+- **Objective:** Upgrade `RealtimeSalesAssistant` and `local_demo_ui.py` to support the Techlead's **Idle Loop + Turn-Based Chunked A/V** architecture with two-stage WebSocket responses (`text_ready` followed by `av_ready`), dynamic hardware profile switching, and live HTML5 `<video>` transitions between `sample_avatar.mp4` and rendered speaking clips.
+- **Files Modified:**
+  - `src/pipeline/realtime_assistant.py`:
+    - Split turn execution cleanly into `run_text_stage()` (RAG + Pre-generation Slot Locking + SLM + `SchemaDrivenFactSlotVerifier` + `VietEcomTextNormalizer`) and `run_av_stage()` (TTS + Lip-Sync + H.264/AAC muxing) while keeping `handle_comment()` 100% backward-compatible.
+    - Added `apply_hardware_profile()`, `ensure_avatar_ready()`, and bounded rotating output filenames (`turn_01..turn_20`) to prevent browser cache staleness and disk bloat.
+  - `src/app/local_demo_ui.py`:
+    - Added `/media/idle_avatar.mp4` and traversal-safe `/media/outputs/{filename}` endpoints serving rendered `.mp4` and `.wav` assets.
+    - Upgraded `/ws/chat` to stream Stage 1 (`event: "text_ready"`) immediately before rendering Stage 2 (`event: "av_ready"`).
+    - Upgraded HTML5 UI with `<video id="idleVideo">` ↔ `<video id="speakVideo">` automatic transition, Hardware Profile switcher (`standard_6gb`, `lite_4gb`, `cpu_fallback`), 6 multi-domain preset chips (including refusal/expired/uncertified traps), verification status badges, and stage-by-stage latency telemetry.
+  - `tests/test_core_pipeline.py`: Added `TestFastAPIDemoEndpointsAndWebSocket` testing `/`, `/health`, `/media/idle_avatar.mp4`, `/api/chat`, traversal guard, and two-stage WebSocket `/ws/chat`.
+- **Verification Executed:**
+  - `PYTHONPATH=. .venv/bin/python -m unittest discover -s tests -v` → **Ran 14 tests in 5.127s, OK (0 errors, 0 failures)**.
+- **Status:** Committed and pushed to `origin/main` via `.githooks/pre-push`.

@@ -313,5 +313,73 @@ class TestAudioVisualMelRoiAndMuxing(unittest.TestCase):
                 self.assertTrue(ls_res.audio_muxed)
 
 
+class TestFastAPIDemoEndpointsAndWebSocket(unittest.TestCase):
+    def test_rest_media_and_two_stage_websocket_flow(self) -> None:
+        from fastapi.testclient import TestClient
+        import src.app.local_demo_ui as demo_module
+
+        prev_use_ollama = demo_module.assistant.use_ollama
+        demo_module.assistant.use_ollama = False
+        try:
+            client = TestClient(demo_module.app)
+
+            # 1) Index HTML & Health check
+            r_idx = client.get("/")
+            self.assertEqual(r_idx.status_code, 200)
+            self.assertIn("idleVideo", r_idx.text)
+            self.assertIn("speakVideo", r_idx.text)
+
+            r_health = client.get("/health")
+            self.assertEqual(r_health.status_code, 200)
+            self.assertEqual(r_health.json()["status"], "ok")
+
+            # 2) Idle avatar MP4 endpoint
+            r_idle = client.get("/media/idle_avatar.mp4")
+            self.assertEqual(r_idle.status_code, 200)
+            self.assertEqual(r_idle.headers["content-type"], "video/mp4")
+            self.assertGreater(len(r_idle.content), 1000)
+
+            # 3) REST /api/chat + generated media serving & path-traversal protection
+            r_chat = client.post(
+                "/api/chat",
+                json={
+                    "domain_id": "dongnai_ocop",
+                    "profile_id": "cpu_fallback",
+                    "comment": "Bưởi Tân Triều có chứng nhận OCOP ko, giá bn?",
+                },
+            )
+            self.assertEqual(r_chat.status_code, 200)
+            body = r_chat.json()
+            self.assertIn("OCOP 4 sao", body["reply_text"])
+            self.assertIsNotNone(body["video_url"])
+            self.assertIsNotNone(body["audio_url"])
+
+            r_vid = client.get(body["video_url"].split("?")[0])
+            self.assertEqual(r_vid.status_code, 200)
+            self.assertEqual(r_vid.headers["content-type"], "video/mp4")
+
+            r_bad = client.get("/media/outputs/../../README.md")
+            self.assertIn(r_bad.status_code, (400, 404))
+
+            # 4) WebSocket /ws/chat two-stage streaming (text_ready -> av_ready)
+            with client.websocket_connect("/ws/chat") as ws:
+                ws.send_json(
+                    {
+                        "domain_id": "fashion",
+                        "profile_id": "cpu_fallback",
+                        "comment": "Shop ơi 1m70 nặng 65kg mặc sz gì?",
+                    }
+                )
+                msg1 = ws.receive_json()
+                msg2 = ws.receive_json()
+                self.assertEqual(msg1["event"], "text_ready")
+                self.assertIn("size L", msg1["reply_text"])
+                self.assertEqual(msg2["event"], "av_ready")
+                self.assertIsNotNone(msg2["video_url"])
+                self.assertIn("slm_ttft_ms", msg2["timings_ms"])
+        finally:
+            demo_module.assistant.use_ollama = prev_use_ollama
+
+
 if __name__ == "__main__":
     unittest.main()

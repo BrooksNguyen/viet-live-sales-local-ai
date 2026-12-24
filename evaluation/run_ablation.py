@@ -295,6 +295,12 @@ def main() -> None:
     parser.add_argument("--use-ollama", action="store_true")
     parser.add_argument("--ollama-model", type=str, default="qwen2.5:3b")
     parser.add_argument(
+        "--ollama-models",
+        type=str,
+        default="",
+        help="Danh sach model Ollama phan tach dau phay (vi du: sailor2:1b,qwen2.5:3b)",
+    )
+    parser.add_argument(
         "--tts-engines",
         type=str,
         default="piper",
@@ -304,9 +310,18 @@ def main() -> None:
     args = parser.parse_args()
 
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+    out_json = RESULTS_DIR / "ablation_summary.json"
+    existing_summary: Dict[str, Any] = {}
+    if out_json.exists():
+        try:
+            existing_summary = json.loads(out_json.read_text(encoding="utf-8"))
+        except Exception:
+            existing_summary = {}
+
     samples = load_benchmark(args.benchmark)
     tts_engines = [e.strip() for e in args.tts_engines.split(",") if e.strip()]
     summary: Dict[str, Any] = {
+        **existing_summary,
         "benchmark_file": str(args.benchmark.relative_to(PROJECT_ROOT))
         if args.benchmark.is_relative_to(PROJECT_ROOT)
         else str(args.benchmark),
@@ -316,7 +331,13 @@ def main() -> None:
     }
 
     if args.mode in ("slm", "all"):
-        slm_rows = run_slm_ablation(samples, use_ollama=args.use_ollama, ollama_model=args.ollama_model)
+        model_list = [m.strip() for m in args.ollama_models.split(",") if m.strip()] or None
+        slm_rows = run_slm_ablation(
+            samples,
+            use_ollama=args.use_ollama,
+            ollama_model=args.ollama_model,
+            ollama_models=model_list,
+        )
         summary["slm_ablation"] = slm_rows
         _write_csv(RESULTS_DIR / "ablation_slm.csv", slm_rows)
     if args.mode in ("tts", "all"):
@@ -328,7 +349,6 @@ def main() -> None:
         summary["lipsync_ablation"] = ls_rows
         _write_csv(RESULTS_DIR / "ablation_lipsync.csv", ls_rows)
 
-    out_json = RESULTS_DIR / "ablation_summary.json"
     with out_json.open("w", encoding="utf-8") as handle:
         json.dump(summary, handle, ensure_ascii=False, indent=2)
     print(json.dumps(summary, ensure_ascii=False, indent=2))

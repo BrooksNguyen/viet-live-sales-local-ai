@@ -52,6 +52,31 @@ class OllamaLocalSLM:
         except (urllib.error.URLError, TimeoutError, OSError):
             return False
 
+    def list_installed_models(self, timeout_sec: float = 1.5) -> list[str]:
+        """Lay danh sach model tag da pull tren Ollama cuc bo."""
+        req = urllib.request.Request(f"{self.base_url}/api/tags", method="GET")
+        try:
+            with urllib.request.urlopen(req, timeout=timeout_sec) as resp:
+                if resp.status != 200:
+                    return []
+                payload = json.loads(resp.read().decode("utf-8"))
+                return [str(m.get("name", "")) for m in payload.get("models", []) if m.get("name")]
+        except (urllib.error.URLError, TimeoutError, ValueError, OSError):
+            return []
+
+    def resolve_active_model_tag(self, preferred_tag: str) -> str:
+        """Chon preferred_tag neu da cai; neu chua pull thi fallback sang model Ollama san co."""
+        installed = self.list_installed_models()
+        if not installed:
+            return preferred_tag
+        if preferred_tag in installed:
+            return preferred_tag
+        pref_base = preferred_tag.split(":", 1)[0]
+        for tag in installed:
+            if tag.split(":", 1)[0] == pref_base:
+                return tag
+        return installed[0]
+
     def warmup(self, model_tag: str, profile: HardwareProfile) -> bool:
         """Nap san model len VRAM truoc buoi demo de tranh cold-start."""
         payload = {
@@ -101,9 +126,10 @@ class OllamaLocalSLM:
                 eval_tokens=len(fallback_text.split()),
             )
 
+        active_tag = self.resolve_active_model_tag(profile.ollama_tag)
         prompt = self._build_locked_prompt(event, slots)
         payload = {
-            "model": profile.ollama_tag,
+            "model": active_tag,
             "messages": [
                 {
                     "role": "system",
@@ -135,7 +161,7 @@ class OllamaLocalSLM:
                 total_ms = round((time.perf_counter() - t0) * 1000.0, 3)
                 return SLMGenerationMetrics(
                     text=response,
-                    backend=f"OLLAMA:{profile.ollama_tag}",
+                    backend=f"OLLAMA:{active_tag}",
                     ttft_ms=total_ms,
                     total_ms=total_ms,
                     eval_tokens=len(response.split()),

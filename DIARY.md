@@ -152,3 +152,25 @@ Per [GITHUB_PUSH_RULES.md](./GITHUB_PUSH_RULES.md) (**Rule 6**), `.githooks/pre-
 - **Verification Executed:**
   - `SKIP_DEMO_WARMUP=1 PYTHONPATH=. .venv/bin/python -m unittest discover -s tests -v` → **Ran 14 tests in 5.918s, OK (0 errors, 0 failures)**.
 - **Status:** Committed and pushed to `origin/main` via `.githooks/pre-push`, with live FastAPI server and Cloudflare HTTPS Quick Tunnel running.
+
+---
+
+## Step 09 — Live Cloudflare Tunnel Verification, Cross-Platform Weight Bootstrap, `PhoWhisper` WER Runner, 360-WAV Manifest & 5-Chapter Technical Report Sync
+- **Timestamp:** `2026-12-24T15:56:00+07:00`
+- **Commit Scope:** `docs(thesis-and-eval)`
+- **Objective:** Record the live local server + Cloudflare Quick Tunnel deployment state, add cross-platform ONNX weight bootstrapping (`bootstrap_weights.py`), automatic installed-model discovery in `OllamaLocalSLM`, standalone `PhoWhisper` WER/CER evaluation CLI (`run_wer_eval.py`), export the 360-utterance `tts_manifest.csv`, and synchronize all 5 technical chapters (`thesis/chapters/chuong_1..5.md`) with the exact measured 180-sample benchmark results.
+- **Live Runtime State Recorded:**
+  - Local `Ollama v0.40.25` daemon active on `127.0.0.1:11434` (`OLLAMA_NUM_PARALLEL=1`, `OLLAMA_MAX_LOADED_MODELS=1`, `qwen2.5:3b` loaded).
+  - Warm `FastAPI + WebSocket` demo server active on `http://127.0.0.1:8000` (`Piper-VN ONNX` CPU + `Wav2Lip-96 ONNX` `CoreMLExecutionProvider`).
+  - Public HTTPS Cloudflare Quick Tunnel active over QUIC (`https://allowing-give-sharp-drops.trycloudflare.com` → `http://127.0.0.1:8000`).
+- **Files Created / Modified:**
+  - `src/domain/bootstrap_weights.py`: Cross-platform Python CLI (`--check-only`, `--force`) verifying and downloading `vi_VN-vais1000-medium.onnx`, `.onnx.json`, and `wav2lip_96.onnx` on Windows, macOS, and Linux.
+  - `src/nlp/ollama_slm.py`: Added `list_installed_models()` and `resolve_active_model_tag()` so switching hardware profiles in the live UI gracefully uses an installed local Ollama model if a secondary tag has not been pulled yet.
+  - `evaluation/run_wer_eval.py`: Standalone `vinai/PhoWhisper-medium` ASR evaluation CLI supporting CUDA, Apple Metal (`mps`), and CPU in an isolated `.venv-eval` or Colab environment.
+  - `evaluation/run_ablation.py` & `evaluation/results/{ablation_tts.csv,ablation_summary.json,tts_manifest.csv}`: Added `--ollama-models` multi-SLM flag, non-destructive partial-mode summary merging, and exported the 360-utterance real `Piper-VN` manifest (`mean RTF = 0.0356`, `median = 255.04 ms`, `0.0%` symbol leak; audio-ready median `~1.42s`).
+  - `thesis/chapters/chuong_1..5.md`: Drafted complete, grounded technical chapters incorporating the v2.0 architecture, 4 verified Đồng Nai references, and exact measured 180-sample Single-Factor Ablation tables.
+  - `.gitignore` & `tests/test_core_pipeline.py`: Ignored `.venv-*/` evaluation virtualenvs and added unit test coverage for `inspect_local_weights()`.
+- **Verification Executed:**
+  - `PYTHONPATH=. .venv/bin/python -m src.domain.bootstrap_weights --check-only` → confirmed all 3 ONNX artifacts `READY` (`60.27 MB` + `138.45 MB`).
+  - `SKIP_DEMO_WARMUP=1 PYTHONPATH=. .venv/bin/python -m unittest discover -s tests -v` → **Ran 14 tests in 5.330s, OK (0 errors, 0 failures)**.
+- **Status:** Committed and pushed to `origin/main` via `.githooks/pre-push`.

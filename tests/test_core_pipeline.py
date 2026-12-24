@@ -245,6 +245,13 @@ class TestEndToEndAndMetrics(unittest.TestCase):
         self.assertTrue(has_unnormalized_tts_symbols("Giá 149k freeship"))
         self.assertFalse(has_unnormalized_tts_symbols("Giá một trăm bốn mươi chín nghìn đồng miễn phí vận chuyển"))
 
+        # Verify cross-platform weight inspector schema
+        from src.domain.bootstrap_weights import inspect_local_weights
+
+        weights_report = inspect_local_weights()
+        self.assertEqual(len(weights_report), 3)
+        self.assertTrue(all("path" in item and "ready" in item for item in weights_report))
+
 
 class TestDatasetIntegrityAndZeroLeakage(unittest.TestCase):
     def test_benchmark_and_qlora_dataset_scale_and_zero_overlap(self) -> None:

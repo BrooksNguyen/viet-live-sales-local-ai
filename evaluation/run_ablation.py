@@ -67,6 +67,35 @@ def run_slm_ablation(
     rows: List[Dict[str, Any]] = []
     for tag in model_tags:
         profile = replace(base_profile, ollama_tag=tag) if tag != base_profile.ollama_tag else base_profile
+        if use_ollama and slm.is_available():
+            slm.warmup(profile.ollama_tag, profile)
+
+        # Sinh 1 lan duy nhat tren tap test cho moi model_tag de loai bo nhieu ngau nhien giua Verifier OFF va ON
+        prepared_turns = []
+        for item in samples:
+            domain_cfg = load_domain_config(str(item["domain"]))
+            products = load_products(domain_cfg)
+            event = VietnameseCommentAnalyzer.analyze(str(item["comment"]), domain_cfg)
+            product = VietnameseCommentAnalyzer.select_product(
+                str(item["comment"]), products, domain_cfg.default_product_id
+            )
+            slots = SchemaDrivenFactSlotVerifier.lock_facts(event, product, reference_date=REFERENCE_DATE)
+            grounded_fallback = SchemaDrivenFactSlotVerifier.build_grounded_reply(event, product, slots)
+
+            t0 = time.perf_counter()
+            if use_ollama:
+                gen_metrics = slm.generate_with_metrics(
+                    event, slots, profile, grounded_fallback, use_ollama=True
+                )
+                candidate = gen_metrics.text
+                ttft_ms = gen_metrics.ttft_ms
+                gen_ms = gen_metrics.total_ms
+            else:
+                candidate = str(item.get("simulated_bad_reply", grounded_fallback))
+                ttft_ms = round((time.perf_counter() - t0) * 1000.0, 3)
+                gen_ms = ttft_ms
+            prepared_turns.append((item, domain_cfg, slots, grounded_fallback, candidate, ttft_ms, gen_ms))
+
         for verifier_enabled in (False, True):
             hallucinations = 0
             correct_refusals = 0
@@ -74,28 +103,8 @@ def run_slm_ablation(
             latencies: List[float] = []
             ttft_list: List[float] = []
 
-            for item in samples:
-                domain_cfg = load_domain_config(str(item["domain"]))
-                products = load_products(domain_cfg)
-                event = VietnameseCommentAnalyzer.analyze(str(item["comment"]), domain_cfg)
-                product = VietnameseCommentAnalyzer.select_product(
-                    str(item["comment"]), products, domain_cfg.default_product_id
-                )
-                slots = SchemaDrivenFactSlotVerifier.lock_facts(event, product, reference_date=REFERENCE_DATE)
-                grounded_fallback = SchemaDrivenFactSlotVerifier.build_grounded_reply(event, product, slots)
-
-                t0 = time.perf_counter()
-                if use_ollama:
-                    gen_metrics = slm.generate_with_metrics(
-                        event, slots, profile, grounded_fallback, use_ollama=True
-                    )
-                    candidate = gen_metrics.text
-                    ttft_list.append(gen_metrics.ttft_ms)
-                else:
-                    # Dung simulated_bad_reply de kiem chung kha nang chan sai lech cua Verifier
-                    candidate = str(item.get("simulated_bad_reply", grounded_fallback))
-                    ttft_list.append(round((time.perf_counter() - t0) * 1000.0, 3))
-
+            for item, domain_cfg, slots, grounded_fallback, candidate, ttft_ms, gen_ms in prepared_turns:
+                t_ver = time.perf_counter()
                 if verifier_enabled:
                     ver_res = SchemaDrivenFactSlotVerifier.verify_and_repair(
                         candidate,
@@ -106,7 +115,9 @@ def run_slm_ablation(
                     final_text = ver_res.verified_text
                 else:
                     final_text = candidate
-                latencies.append((time.perf_counter() - t0) * 1000.0)
+                ver_ms = (time.perf_counter() - t_ver) * 1000.0
+                latencies.append(gen_ms + ver_ms)
+                ttft_list.append(ttft_ms)
 
                 audit = SchemaDrivenFactSlotVerifier.verify_and_repair(
                     final_text,
@@ -159,6 +170,7 @@ def run_tts_ablation(
         norm_modes = (False, True) if eng_name == "piper" else (True,)
         for norm_enabled in norm_modes:
             engine = LocalVietTTSEngine(TTSConfig(engine=eng_name, output_dir=wav_dir))
+            engine.warmup()
             rtfs: List[float] = []
             latencies: List[float] = []
             backends: set[str] = set()
@@ -249,6 +261,7 @@ def run_lipsync_ablation(samples: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
                 output_dir=RESULTS_DIR / "ls_tmp",
             )
         )
+        engine.warmup()
         res = engine.render(tts_res.wav_path, output_stem=f"probe_{cfg_id.lower()}")
         rows.append(
             {

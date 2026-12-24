@@ -3,58 +3,58 @@
   "samples_count": 180,
   "reference_date": "2026-12-22",
   "system_resources": {
-    "ram_used_mb": 6092.6,
+    "ram_used_mb": 6143.6,
     "vram_used_mb": null,
     "vram_total_mb": null
   },
   "slm_ablation": [
     {
-      "config_id": "SLM_BAD_REPLY_STRESS_VERIFIER_OFF",
-      "model_tag": "stress_test_fixture",
+      "config_id": "SLM_QWEN2.5_3B_VERIFIER_OFF",
+      "model_tag": "qwen2.5:3b",
       "verifier_enabled": false,
       "samples": 180,
-      "slot_accuracy_pct": 0.0,
-      "violation_rate_pct": 100.0,
-      "safe_refusal_pass_pct": 0.0,
-      "ttft_median_ms": 0.0,
-      "median_ms": 0.001,
-      "p95_ms": 0.002
+      "slot_accuracy_pct": 95.0,
+      "violation_rate_pct": 5.0,
+      "safe_refusal_pass_pct": 86.11,
+      "ttft_median_ms": 241.364,
+      "median_ms": 1161.382,
+      "p95_ms": 1876.966
     },
     {
-      "config_id": "SLM_BAD_REPLY_STRESS_VERIFIER_ON",
-      "model_tag": "stress_test_fixture",
+      "config_id": "SLM_QWEN2.5_3B_VERIFIER_ON",
+      "model_tag": "qwen2.5:3b",
       "verifier_enabled": true,
       "samples": 180,
       "slot_accuracy_pct": 100.0,
       "violation_rate_pct": 0.0,
       "safe_refusal_pass_pct": 100.0,
-      "ttft_median_ms": 0.0,
-      "median_ms": 0.019,
-      "p95_ms": 0.026
+      "ttft_median_ms": 241.364,
+      "median_ms": 1161.412,
+      "p95_ms": 1877.008
     }
   ],
   "tts_ablation": [
     {
       "config_id": "TTS_PIPER_NORM_OFF",
-      "backend": "SYNTHETIC_TEST_WAV",
+      "backend": "PIPER_ONNX_CPU",
       "normalizer_enabled": false,
       "samples": 180,
       "unnormalized_symbol_leak_pct": 90.0,
-      "mean_rtf": 0.0108,
-      "p95_rtf": 0.011,
-      "median_ms": 62.86,
-      "p95_ms": 66.625
+      "mean_rtf": 0.0467,
+      "p95_rtf": 0.064,
+      "median_ms": 327.77,
+      "p95_ms": 477.251
     },
     {
       "config_id": "TTS_PIPER_NORM_ON",
-      "backend": "SYNTHETIC_TEST_WAV",
+      "backend": "PIPER_ONNX_CPU",
       "normalizer_enabled": true,
       "samples": 180,
       "unnormalized_symbol_leak_pct": 0.0,
-      "mean_rtf": 0.0108,
-      "p95_rtf": 0.011,
-      "median_ms": 63.955,
-      "p95_ms": 66.735
+      "mean_rtf": 0.043,
+      "p95_rtf": 0.051,
+      "median_ms": 308.93,
+      "p95_ms": 464.329
     }
   ],
   "lipsync_ablation": [
@@ -63,9 +63,9 @@
       "backend": "OPENCV_2D_VISEME_CPU",
       "cached_roi": false,
       "roi_size": 256,
-      "frames": 150,
-      "actual_fps": 283.6,
-      "compute_ms": 528.91,
+      "frames": 172,
+      "actual_fps": 264.92,
+      "compute_ms": 649.26,
       "audio_muxed": true
     },
     {
@@ -73,29 +73,29 @@
       "backend": "OPENCV_2D_VISEME_CPU",
       "cached_roi": true,
       "roi_size": 256,
-      "frames": 150,
-      "actual_fps": 794.32,
-      "compute_ms": 188.84,
+      "frames": 172,
+      "actual_fps": 774.74,
+      "compute_ms": 222.01,
       "audio_muxed": true
     },
     {
       "config_id": "LS_WAV2LIP_96_UNCACHED",
-      "backend": "OPENCV_2D_VISEME_CPU",
+      "backend": "WAV2LIP_96_ONNX_UNCACHED",
       "cached_roi": false,
       "roi_size": 96,
-      "frames": 150,
-      "actual_fps": 803.04,
-      "compute_ms": 186.79,
+      "frames": 172,
+      "actual_fps": 24.59,
+      "compute_ms": 6994.03,
       "audio_muxed": true
     },
     {
       "config_id": "LS_WAV2LIP_96_CACHED",
-      "backend": "OPENCV_2D_VISEME_CPU",
+      "backend": "WAV2LIP_96_ONNX_CACHED",
       "cached_roi": true,
       "roi_size": 96,
-      "frames": 150,
-      "actual_fps": 792.23,
-      "compute_ms": 189.34,
+      "frames": 172,
+      "actual_fps": 32.91,
+      "compute_ms": 5227.11,
       "audio_muxed": true
     },
     {
@@ -103,9 +103,9 @@
       "backend": "OPENCV_2D_VISEME_CPU",
       "cached_roi": true,
       "roi_size": 256,
-      "frames": 150,
-      "actual_fps": 800.17,
-      "compute_ms": 187.46,
+      "frames": 172,
+      "actual_fps": 790.22,
+      "compute_ms": 217.66,
       "audio_muxed": true
     }
   ]

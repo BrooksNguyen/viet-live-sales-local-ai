@@ -45,6 +45,24 @@ class LocalVietTTSEngine:
                 return candidates[0]
         return None
 
+    def warmup(self) -> bool:
+        """Nap san trong so TTS len RAM truoc khi do do tre hoac chay Demo."""
+        if self.config.engine.lower() != "piper":
+            return False
+        model_path = self._resolve_piper_model_path()
+        if not model_path:
+            return False
+        try:
+            from piper_tts import PiperVoice  # type: ignore
+        except ImportError:
+            try:
+                from piper import PiperVoice  # type: ignore
+            except ImportError:
+                return False
+        if self._piper_voice is None:
+            self._piper_voice = PiperVoice.load(str(model_path), use_cuda=False)
+        return True
+
     def synthesize(self, text: str, output_stem: str = "reply") -> TTSResult:
         """Tong hop van ban thanh tep .wav va do RTF thuc te."""
         t0 = time.perf_counter()
@@ -87,9 +105,12 @@ class LocalVietTTSEngine:
         if not model_path:
             return None
         try:
-            from piper import PiperVoice  # type: ignore
+            from piper_tts import PiperVoice  # type: ignore
         except ImportError:
-            return None
+            try:
+                from piper import PiperVoice  # type: ignore
+            except ImportError:
+                return None
         if self._piper_voice is None:
             # Ep dung CPUExecutionProvider de nhuong VRAM cho Ollama va Wav2Lip
             self._piper_voice = PiperVoice.load(str(model_path), use_cuda=False)

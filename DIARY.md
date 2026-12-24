@@ -133,3 +133,22 @@ Per [GITHUB_PUSH_RULES.md](./GITHUB_PUSH_RULES.md) (**Rule 6**), `.githooks/pre-
     - **Lip-Sync Ablation (150 frames):** `audio_muxed = True` across all configurations.
   - `PYTHONPATH=. .venv/bin/python -m unittest discover -s tests -v` → **Ran 14 tests in 3.465s, OK (0 errors, 0 failures)**.
 - **Status:** Committed and pushed to `origin/main` via `.githooks/pre-push`.
+
+---
+
+## Step 08 — Option 1 Real Local AI Deployment (`Ollama qwen2.5:3b` + `Piper-VN` + `Wav2Lip-96 ONNX`), Real 180-Sample Ablation & One-Command Launcher
+- **Timestamp:** `2026-12-24T15:23:00+07:00`
+- **Commit Scope:** `feat(deploy)`
+- **Objective:** Provision the full real local open-source model stack (`Ollama 0.40.25` with `qwen2.5:3b`, `vi_VN-vais1000-medium.onnx`, `wav2lip_96.onnx`, and `cloudflared`), add model warm-up hooks and `./run_local_demo.sh` (`--tunnel`), and re-run the 3-table Single-Factor Ablation across all 180 benchmark samples using 100% real local models.
+- **Files Created / Modified:**
+  - `run_local_demo.sh`: Executable 1-command local deployment launcher supporting offline local mode (`./run_local_demo.sh`) and temporary public HTTPS tunnel mode (`./run_local_demo.sh --tunnel`).
+  - `src/audio_visual/tts_engine.py`, `src/audio_visual/lipsync_engine.py`, `src/pipeline/realtime_assistant.py`, `src/app/local_demo_ui.py`: Added `warmup()` / `warmup_all()` and FastAPI lifespan warm-up (plus `piper_tts` 2.0 forward-compatible import) to eliminate cold-start latency on turn 1.
+  - `evaluation/run_ablation.py`: Paired `VERIFIER_OFF` vs `VERIFIER_ON` evaluation on identical raw `Ollama` generations per sample to eliminate stochastic sampling noise, and added pre-timing warm-up for `Piper-VN` and `Wav2Lip ONNX`.
+  - `evaluation/results/{ablation_slm.csv,ablation_tts.csv,ablation_lipsync.csv,ablation_summary.json}`: Updated with 100% real local model measurements across all 180 benchmark samples:
+    - **SLM (`OLLAMA:qwen2.5:3b`, 180 samples):** `TTFT median = 241.36 ms`, `median = 1,161.4 ms`; `Verifier OFF` had `5.0%` slot violations and `86.11%` safe refusal → `Verifier ON` reached **`100.0%` slot accuracy (`0.0%` violation) & `100.0%` safe refusal**.
+    - **TTS (`PIPER_ONNX_CPU`, 180 samples):** `mean RTF = 0.0430`, `p95 RTF = 0.0510`, `median = 308.93 ms`, **`0.0%` unnormalized symbol leak** (combined median audio-ready latency **~`1.47s`**).
+    - **Lip-Sync (`WAV2LIP_96_ONNX`, 172 frames, CoreML + H.264/AAC muxed):** `Uncached Full-Frame = 24.59 FPS` vs **`Cached-ROI .npz = 32.91 FPS` (+33.8% speedup)**.
+  - `README.md`: Documented `./run_local_demo.sh` and `./run_local_demo.sh --tunnel`.
+- **Verification Executed:**
+  - `SKIP_DEMO_WARMUP=1 PYTHONPATH=. .venv/bin/python -m unittest discover -s tests -v` → **Ran 14 tests in 5.918s, OK (0 errors, 0 failures)**.
+- **Status:** Committed and pushed to `origin/main` via `.githooks/pre-push`, with live FastAPI server and Cloudflare HTTPS Quick Tunnel running.

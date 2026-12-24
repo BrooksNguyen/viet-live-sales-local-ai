@@ -4,9 +4,11 @@
 
 from __future__ import annotations
 
-import time
+from contextlib import asynccontextmanager
 from dataclasses import asdict
+import os
 from pathlib import Path
+import time
 from typing import Any, Dict, Optional
 
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
@@ -16,8 +18,17 @@ from pydantic import BaseModel
 from src.pipeline.realtime_assistant import RealtimeSalesAssistant, sample_system_resources
 
 
-app = FastAPI(title="Viet Live Sales Local AI v2", version="2.0.0")
 assistant = RealtimeSalesAssistant(profile_id="standard_6gb", use_ollama=True)
+
+
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    if os.environ.get("SKIP_DEMO_WARMUP") != "1" and assistant.use_ollama:
+        assistant.warmup_all()
+    yield
+
+
+app = FastAPI(title="Viet Live Sales Local AI v2", version="2.0.0", lifespan=_lifespan)
 
 
 class ChatRequest(BaseModel):

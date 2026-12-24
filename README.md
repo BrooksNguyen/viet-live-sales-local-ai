@@ -79,6 +79,13 @@ PYTHONPATH=. python -m evaluation.run_ablation --mode slm --use-ollama --ollama-
    ```
 2. Khởi động giao diện Demo cục bộ (**Idle Loop + Two-Stage WebSocket A/V**):
    ```bash
+   # Cách 1: Chạy trọn gói 1 lệnh (tự kiểm tra venv, tải ONNX weights, bật Ollama qwen2.5:3b & FastAPI)
+   ./run_local_demo.sh
+
+   # Cách 2: Chạy kèm Cloudflare Quick Tunnel (tạo link HTTPS công khai tạm thời để gửi Techlead xem từ xa)
+   ./run_local_demo.sh --tunnel
+
+   # Cách 3: Khởi động trực tiếp Uvicorn (chế độ 100% offline)
    PYTHONPATH=. uvicorn src.app.local_demo_ui:app --host 127.0.0.1 --port 8000
    ```
    Mở trình duyệt tại `http://127.0.0.1:8000`.

@@ -236,6 +236,20 @@ class LocalLipSyncEngine:
         cache_ok = (not self.config.cached_roi) or (self._resolve_roi_cache_path() is not None)
         return bool(onnx_ok and video_ok and cache_ok)
 
+    def warmup(self) -> bool:
+        """Khoi tao va bien dich san ONNX session (CUDA/CoreML/CPU) de tranh do tre cold-start."""
+        if self.config.mode != "wav2lip_onnx" or not self._can_run_wav2lip():
+            return False
+        import numpy as np  # type: ignore
+
+        session = self._load_onnx_session()
+        mel_name, face_name = self._identify_onnx_inputs(session.get_inputs())
+        sz = self.config.roi_size
+        dummy_mel = np.zeros((1, 1, 80, 16), dtype=np.float32)
+        dummy_face = np.zeros((1, 6, sz, sz), dtype=np.float32)
+        session.run(None, {mel_name: dummy_mel, face_name: dummy_face})
+        return True
+
     def _load_onnx_session(self):
         import onnxruntime as ort  # type: ignore
 

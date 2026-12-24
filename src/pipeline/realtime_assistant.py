@@ -116,6 +116,16 @@ class RealtimeSalesAssistant:
         ensure_sample_avatar_assets(self.avatar_video_path, self.roi_cache_path, roi_size=256)
         return self.avatar_video_path
 
+    def warmup_all(self) -> Dict[str, bool]:
+        """Nap san Ollama, Piper-VN ONNX va Wav2Lip ONNX truoc phien Demo."""
+        self.ensure_avatar_ready()
+        slm_warm = False
+        if self.use_ollama and self.slm.is_available():
+            slm_warm = self.slm.warmup(self.profile.ollama_tag, self.profile)
+        tts_warm = self.tts.warmup()
+        ls_warm = self.lipsync.warmup()
+        return {"slm_warm": slm_warm, "tts_warm": tts_warm, "lipsync_warm": ls_warm}
+
     def next_turn_stem(self, ring_size: int = 20) -> str:
         """Tao ten tep xoay vong (turn_01..turn_20) tranh day o dia va tranh cache cu cua trinh duyet."""
         self._turn_counter = (self._turn_counter % max(2, ring_size)) + 1
